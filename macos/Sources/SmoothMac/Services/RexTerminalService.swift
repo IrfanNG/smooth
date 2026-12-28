@@ -141,8 +141,8 @@ final class RexTerminalService: ObservableObject {
             NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/Rex.app"))
         }
 
-        // Focus specific Rex pane/block via `rex focus <blockID>` when available
-        if let blockID, !blockID.isEmpty, let bin = Self.findRexBinary() {
+        // Focus specific Rex pane/block via `rex focus <blockID>` when a standalone CLI is available
+        if let blockID, !blockID.isEmpty, Self.cliVerified, let bin = Self.findRexBinary() {
             Task.detached(priority: .userInitiated) {
                 _ = Self.runRex(bin, args: ["focus", blockID])
             }
@@ -151,6 +151,9 @@ final class RexTerminalService: ObservableObject {
 
     private func showAlert(_ alert: RexAlertEvent) {
         activeAlert = alert
+        if let sound = NSSound(named: NSSound.Name("Pop")) {
+            sound.play()
+        }
         alertDismissTask?.cancel()
         alertDismissTask = Task {
             // Keep needsInput visible longer than done
@@ -159,6 +162,27 @@ final class RexTerminalService: ObservableObject {
             if !Task.isCancelled {
                 activeAlert = nil
             }
+        }
+    }
+
+    /// Safely appends the Smooth notification hook to `~/.config/rex/init.lua` if not already installed.
+    @discardableResult
+    func installLuaHookIfNeeded() -> Bool {
+        let fm = FileManager.default
+        let configDir = fm.homeDirectoryForCurrentUser.appendingPathComponent(".config/rex", isDirectory: true)
+        let initFile = configDir.appendingPathComponent("init.lua")
+        try? fm.createDirectory(at: configDir, withIntermediateDirectories: true)
+
+        let existing = (try? String(contentsOf: initFile, encoding: .utf8)) ?? ""
+        if existing.contains("rex-agents.json") {
+            return true
+        }
+        let updated = existing.isEmpty ? Self.luaHookSnippet + "\n" : existing + "\n\n" + Self.luaHookSnippet + "\n"
+        do {
+            try updated.write(to: initFile, atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            return false
         }
     }
 

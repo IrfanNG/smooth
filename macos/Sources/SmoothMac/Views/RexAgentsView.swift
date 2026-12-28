@@ -62,13 +62,14 @@ struct RexAgentsView: View {
                 .buttonStyle(.plain)
 
                 Button {
-                    state.clipboard.copyTextToPasteboard(RexTerminalService.luaHookSnippet)
-                    copiedHook = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                        copiedHook = false
+                    if state.rex.installLuaHookIfNeeded() {
+                        copiedHook = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                            copiedHook = false
+                        }
                     }
                 } label: {
-                    Text(copiedHook ? "Copied!" : "Copy init.lua Hook")
+                    Text(copiedHook ? "Hook Installed!" : "Install Rex Hook")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(pal.text.swiftUI)
                         .padding(.horizontal, 12)

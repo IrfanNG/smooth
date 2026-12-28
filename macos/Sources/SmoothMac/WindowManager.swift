@@ -203,7 +203,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         }
         while barPanels.count < screens.count {
             let panel = FloatingBarPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 1200, height: 68),
+                contentRect: NSRect(x: 0, y: 0, width: 1200, height: 78),
                 styleMask: [.borderless, .nonactivatingPanel],
                 backing: .buffered,
                 defer: false
@@ -225,7 +225,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         for (panel, screen) in zip(barPanels, screens) {
             let frame = screen.frame
             let visible = screen.visibleFrame
-            let barHeight: CGFloat = 68
+            let barHeight: CGFloat = 78
             let barWidth = min(frame.width - 24, 1440)
             let x = frame.midX - barWidth / 2
             let y: CGFloat

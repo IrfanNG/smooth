@@ -12,6 +12,10 @@ struct DynamicPillView: View {
 
     private var pal: SmoothPalette { state.palette }
 
+    private var isToastAlert: Bool {
+        state.rex.activeAlert != nil || state.aiUsage.quotaAlert != nil
+    }
+
     var body: some View {
         Button {
             handlePillClick()
@@ -19,14 +23,15 @@ struct DynamicPillView: View {
             GlassContainer(
                 palette: pal,
                 glassStyle: state.config.glass,
-                cornerRadius: 23,
-                isHovered: isHovered || state.activePanel == .home
+                cornerRadius: isToastAlert ? 20 : 23,
+                isHovered: isHovered || state.activePanel == .home || isToastAlert
             ) {
                 pillContent
-                    .padding(.horizontal, 14)
-                    .frame(height: 46)
+                    .padding(.horizontal, isToastAlert ? 16 : 14)
+                    .frame(height: isToastAlert ? 58 : 46)
             }
             .scaleEffect(isHovered ? 1.03 : 1.0)
+            .animation(state.motion.panelAnimation, value: isToastAlert)
             .animation(state.motion.followAnimation, value: isHovered)
         }
         .buttonStyle(.plain)
@@ -128,20 +133,45 @@ struct DynamicPillView: View {
                     .lineLimit(1)
             }
         } else if let rexAlert = state.rex.activeAlert {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(rexAlert.phase == .done ? pal.good.swiftUI : (rexAlert.phase == .failed ? pal.bad.swiftUI : pal.warn.swiftUI))
-                    .frame(width: 8, height: 8)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Rex · \(rexAlert.title)")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(pal.text.swiftUI)
-                        .lineLimit(1)
+            let statusColor: Color = rexAlert.phase == .done
+                ? pal.good.swiftUI
+                : (rexAlert.phase == .failed ? pal.bad.swiftUI : pal.warn.swiftUI)
+            HStack(spacing: 11) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(statusColor.opacity(0.18))
+                        .frame(width: 32, height: 32)
+                    Image(systemName: rexAlert.phase == .done ? "checkmark.circle.fill" : (rexAlert.phase == .failed ? "exclamationmark.triangle.fill" : "bell.badge.fill"))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(statusColor)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("Rex Terminal")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(statusColor)
+                        Text("· \(rexAlert.title)")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(pal.text.swiftUI)
+                            .lineLimit(1)
+                    }
                     Text(rexAlert.detail)
-                        .font(.system(size: 10))
+                        .font(.system(size: 11))
                         .foregroundStyle(pal.dim.swiftUI)
                         .lineLimit(1)
                 }
+                .frame(maxWidth: 230, alignment: .leading)
+
+                Button {
+                    state.rex.dismissAlert()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(pal.faint.swiftUI)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(pal.well.swiftUI))
+                }
+                .buttonStyle(.plain)
             }
         } else if let attention = state.rex.attentionBlocks.first {
             HStack(spacing: 8) {
