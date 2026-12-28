@@ -15,6 +15,10 @@ struct SmoothMacEntry {
             print("Restored macOS Dock state.")
             return
         }
+        if let idx = args.firstIndex(of: "--render-previews"), idx + 1 < args.count {
+            PreviewRenderer.renderAll(to: args[idx + 1])
+            return
+        }
 
         let app = NSApplication.shared
         let delegate = SmoothAppDelegate()

@@ -26,6 +26,11 @@ struct VisualEffectBackdrop: NSViewRepresentable {
     }
 }
 
+@MainActor
+enum GlassRenderContext {
+    static var useSwiftUIBackdrop: Bool = false
+}
+
 /// Smooth's signature frosted glass island / panel surface:
 /// macOS backdrop blur + wallpaper-derived tint gradient + 1px luminous rim + soft shadow.
 struct GlassContainer<Content: View>: View {
@@ -59,7 +64,13 @@ struct GlassContainer<Content: View>: View {
         switch glassStyle {
         case .live, .wallpaper:
             ZStack {
-                VisualEffectBackdrop(dark: palette.dark)
+                if GlassRenderContext.useSwiftUIBackdrop {
+                    Rectangle()
+                        .fill(palette.dark ? .ultraThinMaterial : .regularMaterial)
+                        .environment(\.colorScheme, palette.dark ? .dark : .light)
+                } else {
+                    VisualEffectBackdrop(dark: palette.dark)
+                }
                 LinearGradient(
                     colors: [palette.tintTop.swiftUI, palette.tintBottom.swiftUI],
                     startPoint: .top,

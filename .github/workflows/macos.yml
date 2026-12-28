@@ -42,10 +42,17 @@ jobs:
           file ./dist/Smooth.app/Contents/MacOS/Smooth
           ./dist/Smooth.app/Contents/MacOS/Smooth --version
 
-      - name: Upload Smooth-macOS.dmg artifact
+      - name: Render macOS SwiftUI preview screenshots
+        working-directory: macos
+        run: |
+          ./dist/Smooth.app/Contents/MacOS/Smooth --render-previews ./dist/screenshots
+          ls -la ./dist/screenshots
+
+      - name: Upload Smooth-macOS.dmg and screenshots
         uses: actions/upload-artifact@v4
         with:
           name: Smooth-macOS-universal
           path: |
             macos/dist/Smooth-macOS.dmg
             macos/dist/Smooth.app
+            macos/dist/screenshots
