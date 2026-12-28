@@ -233,28 +233,42 @@ private struct DarkWallpaper: View {
         ZStack {
             LinearGradient(
                 colors: [
-                    Color(red: 0.20, green: 0.24, blue: 0.78),
-                    Color(red: 0.34, green: 0.18, blue: 0.62),
-                    Color(red: 0.16, green: 0.14, blue: 0.36)
+                    Color(red: 0.16, green: 0.22, blue: 0.72),
+                    Color(red: 0.30, green: 0.15, blue: 0.56),
+                    Color(red: 0.12, green: 0.11, blue: 0.28)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
-            Circle()
-                .fill(Color(red: 0.96, green: 0.56, blue: 0.42).opacity(0.68))
-                .frame(width: 680, height: 680)
-                .blur(radius: 130)
-                .offset(x: 460, y: -60)
-            Circle()
-                .fill(Color(red: 0.32, green: 0.52, blue: 1.0).opacity(0.55))
-                .frame(width: 720, height: 720)
-                .blur(radius: 140)
-                .offset(x: -440, y: 120)
-            Circle()
-                .fill(Color(red: 0.85, green: 0.32, blue: 0.68).opacity(0.45))
-                .frame(width: 520, height: 520)
-                .blur(radius: 120)
-                .offset(x: 80, y: -220)
+            RadialGradient(
+                colors: [
+                    Color(red: 0.96, green: 0.54, blue: 0.40).opacity(0.82),
+                    Color(red: 0.86, green: 0.36, blue: 0.52).opacity(0.32),
+                    .clear
+                ],
+                center: UnitPoint(x: 0.84, y: 0.46),
+                startRadius: 20,
+                endRadius: 520
+            )
+            RadialGradient(
+                colors: [
+                    Color(red: 0.28, green: 0.48, blue: 1.0).opacity(0.75),
+                    Color(red: 0.22, green: 0.34, blue: 0.92).opacity(0.25),
+                    .clear
+                ],
+                center: UnitPoint(x: 0.16, y: 0.62),
+                startRadius: 20,
+                endRadius: 560
+            )
+            RadialGradient(
+                colors: [
+                    Color(red: 0.78, green: 0.28, blue: 0.74).opacity(0.55),
+                    .clear
+                ],
+                center: UnitPoint(x: 0.54, y: 0.22),
+                startRadius: 10,
+                endRadius: 420
+            )
         }
     }
 }
@@ -264,23 +278,31 @@ private struct LightWallpaper: View {
         ZStack {
             LinearGradient(
                 colors: [
-                    Color(red: 0.99, green: 0.84, blue: 0.76),
-                    Color(red: 0.84, green: 0.88, blue: 0.99),
-                    Color(red: 0.98, green: 0.80, blue: 0.88)
+                    Color(red: 0.99, green: 0.85, blue: 0.78),
+                    Color(red: 0.86, green: 0.89, blue: 0.99),
+                    Color(red: 0.98, green: 0.81, blue: 0.89)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
-            Circle()
-                .fill(Color(red: 0.70, green: 0.84, blue: 1.0).opacity(0.65))
-                .frame(width: 700, height: 700)
-                .blur(radius: 130)
-                .offset(x: -360, y: 180)
-            Circle()
-                .fill(Color(red: 1.0, green: 0.75, blue: 0.78).opacity(0.60))
-                .frame(width: 640, height: 640)
-                .blur(radius: 130)
-                .offset(x: 420, y: -140)
+            RadialGradient(
+                colors: [
+                    Color(red: 0.68, green: 0.84, blue: 1.0).opacity(0.72),
+                    .clear
+                ],
+                center: UnitPoint(x: 0.20, y: 0.70),
+                startRadius: 20,
+                endRadius: 540
+            )
+            RadialGradient(
+                colors: [
+                    Color(red: 1.0, green: 0.74, blue: 0.78).opacity(0.68),
+                    .clear
+                ],
+                center: UnitPoint(x: 0.82, y: 0.32),
+                startRadius: 20,
+                endRadius: 520
+            )
         }
     }
 }

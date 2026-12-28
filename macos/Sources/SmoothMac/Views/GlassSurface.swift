@@ -65,17 +65,32 @@ struct GlassContainer<Content: View>: View {
         case .live, .wallpaper:
             ZStack {
                 if GlassRenderContext.useSwiftUIBackdrop {
-                    Rectangle()
-                        .fill(palette.dark ? .ultraThinMaterial : .regularMaterial)
-                        .environment(\.colorScheme, palette.dark ? .dark : .light)
+                    // Pure CoreGraphics frosted-glass approximation for headless snapshot rendering
+                    // (avoids Metal MTLLoader crash on virtualized CI runners without a GPU).
+                    LinearGradient(
+                        colors: [
+                            palette.tintTop.alpha(min(palette.tintTop.a + 0.14, 0.94)).swiftUI,
+                            palette.tintBottom.alpha(min(palette.tintBottom.a + 0.14, 0.96)).swiftUI
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(palette.dark ? 0.08 : 0.35),
+                            Color.clear
+                        ],
+                        startPoint: .top,
+                        endPoint: .center
+                    )
                 } else {
                     VisualEffectBackdrop(dark: palette.dark)
+                    LinearGradient(
+                        colors: [palette.tintTop.swiftUI, palette.tintBottom.swiftUI],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                 }
-                LinearGradient(
-                    colors: [palette.tintTop.swiftUI, palette.tintBottom.swiftUI],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
             }
         case .solid:
             palette.solid.swiftUI
