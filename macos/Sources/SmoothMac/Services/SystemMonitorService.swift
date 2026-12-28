@@ -8,16 +8,21 @@ final class SystemMonitorService: ObservableObject {
     @Published var stats = SystemStats()
 
     private var timer: Timer?
+    private var tickCount: Int = 0
     private var prevCPUInfo: processor_info_array_t?
     private var prevCPUCount: mach_msg_type_number_t = 0
 
     init() {
-        sample()
-        timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+        sample(full: true)
+        let t = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                self?.sample()
+                guard let self else { return }
+                self.tickCount += 1
+                self.sample(full: self.tickCount % 10 == 0)
             }
         }
+        t.tolerance = 1.0
+        timer = t
     }
 
     deinit {
@@ -28,11 +33,9 @@ final class SystemMonitorService: ObservableObject {
         }
     }
 
-    func sample() {
-        let cpu = readCPUUsage()
+    func sample(full: Bool = false) {
+        let cpu = (readCPUUsage() * 100.0).rounded() / 100.0
         let (memUsed, memTotal) = readMemoryUsage()
-        let disks = readDisks()
-        let battery = readBattery()
 
         var next = stats
         next.cpuUsage = cpu
@@ -42,9 +45,13 @@ final class SystemMonitorService: ObservableObject {
         }
         next.memoryUsedBytes = memUsed
         next.memoryTotalBytes = memTotal
-        next.disks = disks
-        next.battery = battery
-        stats = next
+        if full || next.disks.isEmpty {
+            next.disks = readDisks()
+            next.battery = readBattery()
+        }
+        if next != stats {
+            stats = next
+        }
     }
 
     private func readCPUUsage() -> Double {

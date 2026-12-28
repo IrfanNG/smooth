@@ -9,11 +9,13 @@ final class MediaService: ObservableObject {
 
     init() {
         poll()
-        timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.poll()
             }
         }
+        t.tolerance = 1.0
+        timer = t
     }
 
     deinit {
@@ -40,7 +42,9 @@ final class MediaService: ObservableObject {
                 info = nil
             }
             await MainActor.run { [weak self] in
-                self?.nowPlaying = info
+                if self?.nowPlaying != info {
+                    self?.nowPlaying = info
+                }
             }
         }
     }

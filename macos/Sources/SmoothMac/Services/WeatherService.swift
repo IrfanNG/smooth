@@ -13,11 +13,13 @@ final class WeatherService: ObservableObject {
         if config.enabled {
             refresh()
         }
-        timer = Timer.scheduledTimer(withTimeInterval: 1800.0, repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: 1800.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.refresh()
             }
         }
+        t.tolerance = 120.0
+        timer = t
     }
 
     deinit {

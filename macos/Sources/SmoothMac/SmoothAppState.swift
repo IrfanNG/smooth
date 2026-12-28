@@ -45,6 +45,7 @@ final class SmoothAppState: ObservableObject {
 
     private var cancellables = Set<AnyCancellable>()
     private var clockTimer: Timer?
+    private var countdownTimer: Timer?
 
     private static var todosURL: URL { SmoothConfig.appSupportDirectory.appendingPathComponent("todos.json") }
     private static var eventsURL: URL { SmoothConfig.appSupportDirectory.appendingPathComponent("events.json") }
@@ -71,16 +72,12 @@ final class SmoothAppState: ObservableObject {
 
         loadTodosAndEvents()
         bindServiceUpdates()
-
-        clockTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.tickSecond()
-            }
-        }
+        scheduleMinuteClock()
     }
 
     deinit {
         clockTimer?.invalidate()
+        countdownTimer?.invalidate()
     }
 
     private func bindServiceUpdates() {
@@ -105,14 +102,42 @@ final class SmoothAppState: ObservableObject {
         }
     }
 
-    private func tickSecond() {
-        now = Date()
+    /// Fires once per minute aligned to `:00` when idle — avoids waking SwiftUI 60×/min.
+    private func scheduleMinuteClock() {
+        clockTimer?.invalidate()
+        let secs = Calendar.current.component(.second, from: Date())
+        let delay = max(1.0, Double(60 - secs) + 0.05)
+        let timer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                self?.now = Date()
+                self?.scheduleMinuteClock()
+            }
+        }
+        timer.tolerance = 0.5
+        clockTimer = timer
+    }
+
+    private func syncCountdownTimer() {
+        countdownTimer?.invalidate()
+        countdownTimer = nil
+        guard timerState.isRunning else { return }
+        let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.tickCountdown()
+            }
+        }
+        timer.tolerance = 0.1
+        countdownTimer = timer
+    }
+
+    private func tickCountdown() {
         if timerState.isRunning {
             if timerState.remainingSeconds > 0 {
                 timerState.remainingSeconds -= 1
             } else {
                 timerState.isRunning = false
                 timerState.isFocusMode = false
+                syncCountdownTimer()
                 NSSound.beep()
             }
         }
@@ -158,6 +183,9 @@ final class SmoothAppState: ObservableObject {
             activePanel = nil
         } else {
             activePanel = panel
+            if panel == .quickSettings {
+                audio.refreshAll()
+            }
         }
         onPanelVisibilityChanged?(activePanel)
     }
@@ -238,15 +266,18 @@ final class SmoothAppState: ObservableObject {
         timerState.remainingSeconds = minutes * 60
         timerState.isRunning = true
         timerState.isFocusMode = focus
+        syncCountdownTimer()
     }
 
     func toggleTimerPause() {
         guard timerState.totalSeconds > 0 else { return }
         timerState.isRunning.toggle()
+        syncCountdownTimer()
     }
 
     func stopTimer() {
         timerState = TimerState()
+        syncCountdownTimer()
     }
 
     // MARK: - Todos & Events

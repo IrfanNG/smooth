@@ -13,7 +13,7 @@ struct FloatingBarView: View {
     private var pal: SmoothPalette { state.palette }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .bottom, spacing: 8) {
             ForEach(state.config.enabledIslands) { island in
                 islandView(for: island)
                     .opacity(draggingIsland == island ? 0.55 : 1.0)
@@ -32,8 +32,9 @@ struct FloatingBarView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.bottom, state.config.barEdge == .bottom ? 10 : 8)
+        .padding(.top, state.config.barEdge == .top ? 10 : 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: state.config.barEdge == .bottom ? .bottom : .top)
     }
 
     @ViewBuilder

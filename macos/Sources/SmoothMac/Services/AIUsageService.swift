@@ -15,11 +15,13 @@ final class AIUsageService: ObservableObject {
     init(config: AIConfig) {
         self.config = config
         refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 120.0, repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: 120.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.refresh()
             }
         }
+        t.tolerance = 20.0
+        timer = t
     }
 
     deinit {
@@ -61,7 +63,9 @@ final class AIUsageService: ObservableObject {
             }
             previousUsage[plan.id] = win.used
         }
-        plans = nextPlans
+        if plans != nextPlans {
+            plans = nextPlans
+        }
         lastUpdated = Date()
     }
 

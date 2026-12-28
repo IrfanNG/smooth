@@ -25,11 +25,13 @@ final class ClipboardService: ObservableObject {
 
     init() {
         load()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: 0.75, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.pollPasteboard()
             }
         }
+        t.tolerance = 0.25
+        timer = t
     }
 
     deinit {

@@ -103,11 +103,13 @@ final class WindowManager: NSObject, NSWindowDelegate {
             setAutoHidden(false)
             return
         }
-        autoHideTimer = Timer.scheduledTimer(withTimeInterval: 0.16, repeats: true) { [weak self] _ in
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.22, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.evaluateAutoHide()
             }
         }
+        timer.tolerance = 0.08
+        autoHideTimer = timer
     }
 
     private func evaluateAutoHide() {
@@ -225,17 +227,22 @@ final class WindowManager: NSObject, NSWindowDelegate {
         for (panel, screen) in zip(barPanels, screens) {
             let frame = screen.frame
             let visible = screen.visibleFrame
-            let barHeight: CGFloat = 78
-            let barWidth = min(frame.width - 24, 1440)
+            let barHeight: CGFloat = 76
+            let barWidth = min(frame.width - 20, 1440)
             let x = frame.midX - barWidth / 2
             let y: CGFloat
 
             switch state.config.barEdge {
             case .bottom:
-                let bottomInset = max(visible.minY - frame.minY, 4)
-                y = frame.minY + bottomInset + 2
+                if state.config.autoHideMacDock {
+                    // Sit cleanly at the very bottom edge of the MacBook screen
+                    y = frame.minY
+                } else {
+                    let bottomInset = max(visible.minY - frame.minY, 0)
+                    y = frame.minY + bottomInset
+                }
             case .top:
-                y = visible.maxY - barHeight - 4
+                y = visible.maxY - barHeight - 2
             }
 
             panel.setFrame(NSRect(x: x, y: y, width: barWidth, height: barHeight), display: true)

@@ -22,11 +22,13 @@ final class AudioBrightnessService: ObservableObject {
 
     init() {
         refreshAll()
-        timer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: 12.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.refreshAll()
             }
         }
+        t.tolerance = 3.0
+        timer = t
     }
 
     deinit {

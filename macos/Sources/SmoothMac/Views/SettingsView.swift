@@ -216,10 +216,7 @@ struct SettingsView: View {
                 .font(.system(size: 12.5))
                 .foregroundStyle(pal.text.swiftUI)
             Spacer()
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
+            SmoothToggle(isOn: isOn, palette: pal, animation: state.motion.feedbackAnimation)
         }
     }
 
@@ -266,5 +263,38 @@ struct SettingsView: View {
                 .padding(.vertical, 3)
                 .background(RoundedRectangle(cornerRadius: 6).fill(pal.well.swiftUI))
         }
+    }
+}
+
+/// Pure SwiftUI toggle switch (avoids AppKit NSSwitch thumb glitches inside borderless NSPanels).
+private struct SmoothToggle: View {
+    @Binding var isOn: Bool
+    let palette: SmoothPalette
+    let animation: Animation?
+
+    var body: some View {
+        Button {
+            withAnimation(animation ?? .easeOut(duration: 0.16)) {
+                isOn.toggle()
+            }
+        } label: {
+            ZStack(alignment: isOn ? .trailing : .leading) {
+                Capsule()
+                    .fill(isOn ? palette.accent.swiftUI : palette.track.swiftUI)
+                    .frame(width: 36, height: 20)
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(palette.rim.alpha(0.22).swiftUI, lineWidth: 0.6)
+                    )
+
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 16, height: 16)
+                    .shadow(color: Color.black.opacity(0.22), radius: 2, x: 0, y: 1)
+                    .padding(2)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

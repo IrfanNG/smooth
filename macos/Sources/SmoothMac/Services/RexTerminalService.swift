@@ -42,11 +42,13 @@ final class RexTerminalService: ObservableObject {
     init(mode: RexAgentsMode) {
         self.mode = mode
         refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.refresh()
             }
         }
+        t.tolerance = 1.5
+        timer = t
     }
 
     deinit {
@@ -116,11 +118,15 @@ final class RexTerminalService: ObservableObject {
             let available = cliPath != nil || rexRunning || FileManager.default.fileExists(atPath: "/Applications/Rex.app")
             await MainActor.run { [weak self] in
                 guard let self else { return }
-                self.isRexAvailable = available
-                let alerts = RexParser.diffAlerts(previous: self.blocks, current: snapshot, mode: currentMode)
-                self.blocks = snapshot
-                if let latest = alerts.last {
-                    self.showAlert(latest)
+                if self.isRexAvailable != available {
+                    self.isRexAvailable = available
+                }
+                if self.blocks != snapshot {
+                    let alerts = RexParser.diffAlerts(previous: self.blocks, current: snapshot, mode: currentMode)
+                    self.blocks = snapshot
+                    if let latest = alerts.last {
+                        self.showAlert(latest)
+                    }
                 }
             }
         }
