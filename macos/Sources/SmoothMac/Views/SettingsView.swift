@@ -101,25 +101,67 @@ struct SettingsView: View {
                     }
                 }
 
-                settingsGroup("Islands") {
+                settingsGroup("Islands & Order") {
                     ForEach(IslandKind.allCases) { island in
-                        toggleRow(island.title, isOn: Binding(
-                            get: { state.config.enabledIslands.contains(island) },
-                            set: { on in
-                                guard !island.isFixed else { return }
-                                state.updateConfig { cfg in
-                                    if on {
-                                        if !cfg.enabledIslands.contains(island) {
-                                            cfg.enabledIslands.append(island)
-                                        }
-                                    } else {
-                                        cfg.enabledIslands.removeAll { $0 == island }
+                        let idx = state.config.enabledIslands.firstIndex(of: island)
+                        HStack(spacing: 8) {
+                            Text(island.title)
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(pal.text.swiftUI)
+                            Spacer()
+                            if let i = idx {
+                                Button {
+                                    if i > 0 {
+                                        state.moveIsland(island, before: state.config.enabledIslands[i - 1])
                                     }
+                                } label: {
+                                    Image(systemName: "chevron.left")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(i > 0 ? pal.dim.swiftUI : pal.faint.swiftUI.opacity(0.4))
+                                        .frame(width: 22, height: 22)
+                                        .background(Circle().fill(pal.well.swiftUI))
+                                        .contentShape(Circle())
                                 }
+                                .buttonStyle(.plain)
+                                .disabled(i == 0)
+
+                                Button {
+                                    if i + 1 < state.config.enabledIslands.count {
+                                        state.moveIsland(state.config.enabledIslands[i + 1], before: island)
+                                    }
+                                } label: {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(i + 1 < state.config.enabledIslands.count ? pal.dim.swiftUI : pal.faint.swiftUI.opacity(0.4))
+                                        .frame(width: 22, height: 22)
+                                        .background(Circle().fill(pal.well.swiftUI))
+                                        .contentShape(Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(i + 1 >= state.config.enabledIslands.count)
                             }
-                        ))
-                        .disabled(island.isFixed)
-                        .opacity(island.isFixed ? 0.65 : 1.0)
+                            SmoothToggle(
+                                isOn: Binding(
+                                    get: { state.config.enabledIslands.contains(island) },
+                                    set: { on in
+                                        guard !island.isFixed else { return }
+                                        state.updateConfig { cfg in
+                                            if on {
+                                                if !cfg.enabledIslands.contains(island) {
+                                                    cfg.enabledIslands.append(island)
+                                                }
+                                            } else {
+                                                cfg.enabledIslands.removeAll { $0 == island }
+                                            }
+                                        }
+                                    }
+                                ),
+                                palette: pal,
+                                animation: state.motion.feedbackAnimation
+                            )
+                            .disabled(island.isFixed)
+                            .opacity(island.isFixed ? 0.55 : 1.0)
+                        }
                     }
                 }
 
@@ -241,6 +283,7 @@ struct SettingsView: View {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                                     .fill(active ? pal.accent.swiftUI : Color.clear)
                             )
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

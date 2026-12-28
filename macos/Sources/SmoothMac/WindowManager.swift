@@ -2,6 +2,13 @@ import AppKit
 import SmoothCore
 import SwiftUI
 
+/// NSHostingView subclass that delivers the VERY FIRST click immediately even when the
+/// floating NSPanel is inactive / non-activating (prevents macOS double-click requirement).
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+}
+
 /// Non-activating borderless NSPanel used for the always-floating Smooth bar (one per display).
 final class FloatingBarPanel: NSPanel {
     override var canBecomeKey: Bool { false }
@@ -217,8 +224,10 @@ final class WindowManager: NSObject, NSWindowDelegate {
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             panel.isMovable = false
             panel.hidesOnDeactivate = false
+            panel.acceptsMouseMovedEvents = true
+            panel.becomesKeyOnlyIfNeeded = true
 
-            let hosting = NSHostingView(rootView: FloatingBarView(state: state))
+            let hosting = FirstMouseHostingView(rootView: FloatingBarView(state: state))
             hosting.autoresizingMask = [.width, .height]
             panel.contentView = hosting
             barPanels.append(panel)
@@ -278,12 +287,13 @@ final class WindowManager: NSObject, NSWindowDelegate {
             panel.level = .floating
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
             panel.hidesOnDeactivate = false
+            panel.acceptsMouseMovedEvents = true
             panel.delegate = self
             popoverPanel = panel
         }
 
         if let panel = popoverPanel {
-            let hosting = NSHostingView(rootView: rootView)
+            let hosting = FirstMouseHostingView(rootView: rootView)
             hosting.frame = NSRect(origin: .zero, size: size)
             panel.contentView = hosting
             repositionPopover(for: active)
@@ -339,7 +349,16 @@ final class WindowManager: NSObject, NSWindowDelegate {
         removeDismissMonitors()
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor in
-                self?.state.closePanel()
+                guard let self else { return }
+                let loc = NSEvent.mouseLocation
+                // Do not fight clicks landing on our own floating bar or active popover
+                if let pop = self.popoverPanel, pop.isVisible, pop.frame.contains(loc) {
+                    return
+                }
+                if self.barPanels.contains(where: { $0.isVisible && $0.frame.contains(loc) }) {
+                    return
+                }
+                self.state.closePanel()
             }
         }
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in

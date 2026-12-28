@@ -143,6 +143,7 @@ struct RexAgentsView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(pal.card.swiftUI))
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .buttonStyle(.plain)
     }

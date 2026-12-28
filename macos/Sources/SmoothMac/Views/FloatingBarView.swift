@@ -1,14 +1,11 @@
 import AppKit
 import SmoothCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The floating row of Smooth glass islands centered along the bottom (or top) of the MacBook screen.
-/// Drag any island onto another to reorder them live.
 struct FloatingBarView: View {
     @ObservedObject var state: SmoothAppState
     @State private var hoveredIsland: IslandKind? = nil
-    @State private var draggingIsland: IslandKind? = nil
 
     private var pal: SmoothPalette { state.palette }
 
@@ -16,19 +13,6 @@ struct FloatingBarView: View {
         HStack(alignment: .bottom, spacing: 8) {
             ForEach(state.config.enabledIslands) { island in
                 islandView(for: island)
-                    .opacity(draggingIsland == island ? 0.55 : 1.0)
-                    .onDrag {
-                        draggingIsland = island
-                        return NSItemProvider(object: island.rawValue as NSString)
-                    }
-                    .onDrop(
-                        of: [UTType.text],
-                        delegate: IslandReorderDropDelegate(
-                            target: island,
-                            dragging: $draggingIsland,
-                            state: state
-                        )
-                    )
             }
         }
         .padding(.horizontal, 12)
@@ -86,6 +70,7 @@ struct FloatingBarView: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 40)
+                .contentShape(Capsule())
             }
             .scaleEffect(hoveredIsland == .cpu ? 1.03 : 1.0)
             .animation(state.motion.followAnimation, value: hoveredIsland == .cpu)
@@ -126,6 +111,7 @@ struct FloatingBarView: View {
                 }
                 .padding(.horizontal, 11)
                 .frame(height: 40)
+                .contentShape(Capsule())
             }
             .scaleEffect(hoveredIsland == .memory ? 1.03 : 1.0)
             .animation(state.motion.followAnimation, value: hoveredIsland == .memory)
@@ -157,6 +143,8 @@ struct FloatingBarView: View {
                                 .foregroundStyle(pal.text.swiftUI)
                                 .monospacedDigit()
                         }
+                        .frame(height: 40)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -195,6 +183,8 @@ struct FloatingBarView: View {
                                 .monospacedDigit()
                         }
                     }
+                    .frame(height: 40)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -227,6 +217,7 @@ struct FloatingBarView: View {
                         .background(
                             Circle().fill(state.activePanel == .launcher ? pal.raised.swiftUI : Color.clear)
                         )
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .help("Launcher & Search (⌥Space)")
@@ -304,6 +295,7 @@ struct FloatingBarView: View {
                 }
                 .padding(.horizontal, 11)
                 .frame(height: 40)
+                .contentShape(Capsule())
             }
             .scaleEffect(hoveredIsland == .ai ? 1.03 : 1.0)
             .animation(state.motion.followAnimation, value: hoveredIsland == .ai)
@@ -347,6 +339,7 @@ struct FloatingBarView: View {
                 }
                 .padding(.horizontal, 11)
                 .frame(height: 40)
+                .contentShape(Capsule())
             }
             .scaleEffect(hoveredIsland == .disk ? 1.03 : 1.0)
             .animation(state.motion.followAnimation, value: hoveredIsland == .disk)
@@ -453,28 +446,5 @@ private struct AppIconButton: View {
                 }
             }
         }
-    }
-}
-
-@MainActor
-private struct IslandReorderDropDelegate: DropDelegate {
-    let target: IslandKind
-    @Binding var dragging: IslandKind?
-    let state: SmoothAppState
-
-    func dropEntered(info: DropInfo) {
-        guard let dragged = dragging, dragged != target else { return }
-        withAnimation(state.motion.followAnimation) {
-            state.moveIsland(dragged, before: target)
-        }
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        dragging = nil
-        return true
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
     }
 }

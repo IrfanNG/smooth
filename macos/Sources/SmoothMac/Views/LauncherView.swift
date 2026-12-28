@@ -178,6 +178,7 @@ struct LauncherView: View {
             .padding(.vertical, 8)
             .padding(.horizontal, 4)
             .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(pal.card.swiftUI.opacity(0.65)))
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -280,6 +281,7 @@ struct LauncherView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 9)
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(pal.accent.swiftUI))
+                    .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
             }
             .buttonStyle(.plain)
 

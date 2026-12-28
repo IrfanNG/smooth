@@ -29,6 +29,7 @@ struct DynamicPillView: View {
                 pillContent
                     .padding(.horizontal, isToastAlert ? 16 : 14)
                     .frame(height: isToastAlert ? 58 : 46)
+                    .contentShape(Capsule())
             }
             .scaleEffect(isHovered ? 1.03 : 1.0)
             .animation(state.motion.panelAnimation, value: isToastAlert)

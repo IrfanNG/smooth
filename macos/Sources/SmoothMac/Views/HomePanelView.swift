@@ -258,6 +258,7 @@ struct HomePanelView: View {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .fill(active ? pal.raised.swiftUI : Color.clear)
                     )
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -512,6 +513,7 @@ struct HomePanelView: View {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(isSelected ? pal.accent.swiftUI : Color.clear)
                         )
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

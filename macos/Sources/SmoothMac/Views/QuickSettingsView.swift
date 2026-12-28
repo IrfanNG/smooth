@@ -103,6 +103,7 @@ struct QuickSettingsView: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 11)
             .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(pal.card.swiftUI))
+            .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -236,6 +237,7 @@ struct QuickSettingsView: View {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(active ? pal.accent.swiftUI : pal.card.swiftUI)
             )
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
     }
