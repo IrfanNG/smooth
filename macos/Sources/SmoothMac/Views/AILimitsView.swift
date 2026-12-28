@@ -4,6 +4,7 @@ import SwiftUI
 struct AILimitsView: View {
     @ObservedObject var state: SmoothAppState
     @State private var newSourceInput: String = ""
+    @State private var agUsed5hInput: String = ""
 
     private var pal: SmoothPalette { state.palette }
 
@@ -16,6 +17,23 @@ struct AILimitsView: View {
                     .font(.system(size: 15.5, weight: .semibold))
                     .foregroundStyle(pal.text.swiftUI)
                 Spacer()
+                Button {
+                    state.togglePanel(.rexAgents)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "terminal.fill")
+                            .font(.system(size: 10.5))
+                        Text("Rex")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(pal.dim.swiftUI)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(pal.card.swiftUI))
+                }
+                .buttonStyle(.plain)
+                .help("Rex Terminal Agents")
+
                 Button {
                     state.aiUsage.refresh()
                 } label: {
@@ -42,6 +60,7 @@ struct AILimitsView: View {
             }
 
             Spacer(minLength: 0)
+            antigravityQuickSyncBar
             customSourceAdder
         }
         .padding(18)
@@ -57,13 +76,13 @@ struct AILimitsView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(pal.dim.swiftUI)
             VStack(alignment: .leading, spacing: 4) {
+                sourceBullet("Antigravity (Google AI Pro)", "~/.gemini/antigravity* · Smooth/antigravity.json")
                 sourceBullet("Claude Desktop", "~/Library/Application Support/Claude/plan-usage-history.json")
                 sourceBullet("Claude Code", "~/Library/Application Support/Smooth/claude.json")
                 sourceBullet("Codex CLI", "~/.codex/sessions/*.jsonl")
-                sourceBullet("T3 Code", "~/.t3/caches/*.json")
             }
             .padding(.top, 2)
-            Text("Or add a local JSON file / https:// endpoint below.")
+            Text("Or sync your Antigravity /quota % or add a JSON/URL source below.")
                 .font(.system(size: 11.5))
                 .foregroundStyle(pal.faint.swiftUI)
                 .padding(.top, 4)
@@ -94,8 +113,11 @@ struct AILimitsView: View {
                     .foregroundStyle(pal.text.swiftUI)
                 if plan.maker != plan.name {
                     Text(plan.maker)
-                        .font(.system(size: 11))
-                        .foregroundStyle(pal.dim.swiftUI)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(plan.id == "antigravity" ? pal.accent.swiftUI : pal.dim.swiftUI)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(pal.well.swiftUI))
                 }
                 Spacer()
                 if plan.spare > 0 {
@@ -167,11 +189,32 @@ struct AILimitsView: View {
         .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(pal.card.swiftUI))
     }
 
+    private var antigravityQuickSyncBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 11))
+                .foregroundStyle(pal.accent.swiftUI)
+            TextField("Antigravity 5h % used (e.g. 30)", text: $agUsed5hInput)
+                .textFieldStyle(.plain)
+                .font(.system(size: 11.5))
+                .foregroundStyle(pal.text.swiftUI)
+                .onSubmit(syncAntigravity)
+            Button("Sync", action: syncAntigravity)
+                .buttonStyle(.plain)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(pal.accent.swiftUI)
+                .disabled(Double(agUsed5hInput.trimmingCharacters(in: .whitespaces)) == nil)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(pal.well.swiftUI))
+    }
+
     private var customSourceAdder: some View {
         HStack(spacing: 8) {
             TextField("Add JSON path or https:// URL…", text: $newSourceInput)
                 .textFieldStyle(.plain)
-                .font(.system(size: 12))
+                .font(.system(size: 11.5))
                 .foregroundStyle(pal.text.swiftUI)
                 .onSubmit(addSource)
             Button("Add", action: addSource)
@@ -181,8 +224,15 @@ struct AILimitsView: View {
                 .disabled(newSourceInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, 7)
         .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(pal.well.swiftUI))
+    }
+
+    private func syncAntigravity() {
+        guard let pct = Double(agUsed5hInput.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+        AIUsageService.writeAntigravityQuota(fiveHourUsed: pct, sevenDayUsed: nil)
+        agUsed5hInput = ""
+        state.aiUsage.refresh()
     }
 
     private func addSource() {

@@ -1,11 +1,14 @@
 import AppKit
 import SmoothCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The floating row of Smooth glass islands centered along the bottom (or top) of the MacBook screen.
+/// Drag any island onto another to reorder them live.
 struct FloatingBarView: View {
     @ObservedObject var state: SmoothAppState
     @State private var hoveredIsland: IslandKind? = nil
+    @State private var draggingIsland: IslandKind? = nil
 
     private var pal: SmoothPalette { state.palette }
 
@@ -13,6 +16,19 @@ struct FloatingBarView: View {
         HStack(alignment: .center, spacing: 8) {
             ForEach(state.config.enabledIslands) { island in
                 islandView(for: island)
+                    .opacity(draggingIsland == island ? 0.55 : 1.0)
+                    .onDrag {
+                        draggingIsland = island
+                        return NSItemProvider(object: island.rawValue as NSString)
+                    }
+                    .onDrop(
+                        of: [UTType.text],
+                        delegate: IslandReorderDropDelegate(
+                            target: island,
+                            dragging: $draggingIsland,
+                            state: state
+                        )
+                    )
             }
         }
         .padding(.horizontal, 12)
@@ -292,7 +308,7 @@ struct FloatingBarView: View {
             .animation(state.motion.followAnimation, value: hoveredIsland == .ai)
         }
         .buttonStyle(.plain)
-        .help("AI Plan Limits (Claude, Codex, T3 Code, Custom)")
+        .help("AI Plan Limits (Antigravity, Claude, Codex, Custom)")
         .onHover { hoveredIsland = $0 ? .ai : (hoveredIsland == .ai ? nil : hoveredIsland) }
     }
 
@@ -436,5 +452,28 @@ private struct AppIconButton: View {
                 }
             }
         }
+    }
+}
+
+@MainActor
+private struct IslandReorderDropDelegate: DropDelegate {
+    let target: IslandKind
+    @Binding var dragging: IslandKind?
+    let state: SmoothAppState
+
+    func dropEntered(info: DropInfo) {
+        guard let dragged = dragging, dragged != target else { return }
+        withAnimation(state.motion.followAnimation) {
+            state.moveIsland(dragged, before: target)
+        }
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
     }
 }

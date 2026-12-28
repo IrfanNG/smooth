@@ -7,7 +7,14 @@ struct SmoothMacEntry {
     static func main() {
         let args = CommandLine.arguments
         if args.contains("--version") {
-            print("Smooth 0.6.0-mac2")
+            print("Smooth 0.6.0-mac3")
+            return
+        }
+        if let idx = args.firstIndex(of: "--set-antigravity-quota"), idx + 1 < args.count,
+           let used5h = Double(args[idx + 1]) {
+            let used7d = (idx + 2 < args.count) ? Double(args[idx + 2]) : nil
+            AIUsageService.writeAntigravityQuota(fiveHourUsed: used5h, sevenDayUsed: used7d)
+            print("Updated Antigravity (Google AI Pro) quota snapshot.")
             return
         }
         if args.contains("--restore-dock") {
@@ -80,7 +87,8 @@ final class SmoothAppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(NSMenuItem(title: "Home Panel (⌥H)", action: #selector(openHome), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Clipboard Stash (⌥V)", action: #selector(openClipboard), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Quick Settings (⌥A)", action: #selector(openQuickSettings), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "AI Plan Limits", action: #selector(openAILimits), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "AI Plan Limits (Antigravity / Claude / Codex)", action: #selector(openAILimits), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Rex Terminal Agents", action: #selector(openRexAgents), keyEquivalent: ""))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Show / Hide Bar", action: #selector(toggleBar), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ","))
@@ -101,6 +109,7 @@ final class SmoothAppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openClipboard() { state.togglePanel(.clipboard) }
     @objc private func openQuickSettings() { state.togglePanel(.quickSettings) }
     @objc private func openAILimits() { state.togglePanel(.aiLimits) }
+    @objc private func openRexAgents() { state.togglePanel(.rexAgents) }
     @objc private func openSettings() { state.togglePanel(.settings) }
     @objc private func toggleBar() { windowManager.toggleBarVisibility() }
     @objc private func restoreDock() {

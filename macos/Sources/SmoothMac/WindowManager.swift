@@ -23,6 +23,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
     private var screenObserver: NSObjectProtocol?
+    private var autoHideTimer: Timer?
+    private var autoHidden: Bool = false
 
     init(state: SmoothAppState) {
         self.state = state
@@ -62,6 +64,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         if let key = localKeyMonitor {
             NSEvent.removeMonitor(key)
         }
+        autoHideTimer?.invalidate()
     }
 
     private func targetScreens() -> [NSScreen] {
@@ -79,6 +82,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
     func showBar() {
         barsHidden = false
         rebuildAndPositionBars()
+        configureAutoHideTimer()
     }
 
     func toggleBarVisibility() {
@@ -88,6 +92,103 @@ final class WindowManager: NSObject, NSWindowDelegate {
             state.closePanel()
         } else {
             rebuildAndPositionBars()
+        }
+        configureAutoHideTimer()
+    }
+
+    private func configureAutoHideTimer() {
+        autoHideTimer?.invalidate()
+        autoHideTimer = nil
+        if state.config.hideMode == .never || barsHidden {
+            setAutoHidden(false)
+            return
+        }
+        autoHideTimer = Timer.scheduledTimer(withTimeInterval: 0.16, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.evaluateAutoHide()
+            }
+        }
+    }
+
+    private func evaluateAutoHide() {
+        guard !barsHidden, state.config.hideMode != .never else {
+            setAutoHidden(false)
+            return
+        }
+        if state.activePanel != nil {
+            setAutoHidden(false)
+            return
+        }
+
+        let mouse = NSEvent.mouseLocation
+        guard let screen = activeScreen() else { return }
+        let frame = screen.frame
+        let edgeDist: CGFloat
+        switch state.config.barEdge {
+        case .bottom:
+            edgeDist = mouse.y - frame.minY
+        case .top:
+            edgeDist = frame.maxY - mouse.y
+        }
+
+        // Reveal when touching screen edge; stay revealed while pointer stays within 92pt of the edge
+        if edgeDist <= 8 || (!autoHidden && edgeDist <= 92) {
+            setAutoHidden(false)
+            return
+        }
+
+        if state.config.hideMode == .always {
+            setAutoHidden(true)
+            return
+        }
+
+        // HideMode.covered: hide only if an on-screen window overlaps the bar strip
+        let covered = isBarCoveredByWindow(on: screen)
+        setAutoHidden(covered)
+    }
+
+    private func isBarCoveredByWindow(on screen: NSScreen) -> Bool {
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+        // CGWindow coordinates have origin at top-left of primary screen
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
+        let stripTopCG: CGFloat
+        let stripBottomCG: CGFloat
+        switch state.config.barEdge {
+        case .bottom:
+            stripBottomCG = primaryHeight - screen.frame.minY
+            stripTopCG = stripBottomCG - 62
+        case .top:
+            stripTopCG = primaryHeight - screen.frame.maxY + 26
+            stripBottomCG = stripTopCG + 62
+        }
+
+        for info in list {
+            guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != myPID,
+                  let b = info[kCGWindowBounds as String] as? [String: CGFloat],
+                  let y = b["Y"], let h = b["Height"], let w = b["Width"],
+                  w >= 200, h >= 120
+            else { continue }
+            let winBottom = y + h
+            if y < stripBottomCG && winBottom > stripTopCG {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func setAutoHidden(_ hidden: Bool) {
+        guard hidden != autoHidden else { return }
+        autoHidden = hidden
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.18
+            for panel in barPanels {
+                panel.animator().alphaValue = hidden ? 0.0 : 1.0
+                panel.ignoresMouseEvents = hidden
+            }
         }
     }
 
@@ -142,6 +243,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
                 panel.orderFrontRegardless()
             }
         }
+        configureAutoHideTimer()
     }
 
     // MARK: - Floating Popover Panel
@@ -217,7 +319,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
         case .windowSwitcher: return NSSize(width: 860, height: 470)
         case .clipboard: return NSSize(width: 680, height: 470)
         case .quickSettings: return NSSize(width: 360, height: 465)
-        case .aiLimits: return NSSize(width: 420, height: 420)
+        case .aiLimits: return NSSize(width: 420, height: 470)
+        case .rexAgents: return NSSize(width: 410, height: 390)
         case .cpu, .memory: return NSSize(width: 350, height: 260)
         case .disk: return NSSize(width: 350, height: 230)
         case .weather: return NSSize(width: 380, height: 350)
@@ -279,6 +382,8 @@ struct PopoverRouterView: View {
                     QuickSettingsView(state: state)
                 case .aiLimits:
                     AILimitsView(state: state)
+                case .rexAgents:
+                    RexAgentsView(state: state)
                 case .cpu:
                     CPUWidgetView(state: state)
                 case .memory:

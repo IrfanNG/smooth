@@ -3,12 +3,12 @@ import SmoothCore
 import SwiftUI
 
 /// Smooth's center Dynamic Pill:
-/// morphs smoothly between Screenshot preview, OTP Login Code, Running Timer,
-/// Volume HUD, Now Playing + live sound wave, and Home trigger.
+/// morphs smoothly between Screenshot preview, OTP Login Code, Volume HUD,
+/// AI Quota Alert, Rex Terminal Agent Status/Alerts, Update Notification,
+/// Running Timer, Now Playing + live sound wave, and Home trigger.
 struct DynamicPillView: View {
     @ObservedObject var state: SmoothAppState
     @State private var isHovered = false
-    @State private var wavePhase: Double = 0
 
     private var pal: SmoothPalette { state.palette }
 
@@ -32,9 +32,12 @@ struct DynamicPillView: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .contextMenu {
-            Button("Open Home Panel") { state.togglePanel(.home) }
-            Button("Open Clipboard (⌥V)") { state.togglePanel(.clipboard) }
-            Button("Open Quick Settings (⌥A)") { state.togglePanel(.quickSettings) }
+            Button("Open Home Panel (⌥H)") { state.togglePanel(.home) }
+            Button("Open Launcher (⌥Space)") { state.togglePanel(.launcher) }
+            Button("Rex Terminal Agents") { state.togglePanel(.rexAgents) }
+            Button("AI Plan Limits") { state.togglePanel(.aiLimits) }
+            Button("Clipboard Stash (⌥V)") { state.togglePanel(.clipboard) }
+            Button("Quick Settings (⌥A)") { state.togglePanel(.quickSettings) }
             Divider()
             Button("Settings…") { state.togglePanel(.settings) }
         }
@@ -45,6 +48,17 @@ struct DynamicPillView: View {
             state.clipboard.copyDetectedOTP()
         } else if state.clipboard.recentScreenshot != nil {
             state.togglePanel(.clipboard)
+        } else if state.aiUsage.quotaAlert != nil {
+            state.aiUsage.dismissAlert()
+            state.togglePanel(.aiLimits)
+        } else if let rexAlert = state.rex.activeAlert {
+            state.rex.focusRex(blockID: rexAlert.blockID)
+        } else if !state.rex.attentionBlocks.isEmpty, let first = state.rex.attentionBlocks.first {
+            state.rex.focusRex(blockID: first.id)
+        } else if !state.rex.workingBlocks.isEmpty {
+            state.togglePanel(.rexAgents)
+        } else if state.updater.availableRelease != nil {
+            state.updater.openDownload()
         } else {
             state.togglePanel(.home)
         }
@@ -103,6 +117,56 @@ struct DynamicPillView: View {
                     .foregroundStyle(pal.text.swiftUI)
                     .monospacedDigit()
             }
+        } else if let quotaMsg = state.aiUsage.quotaAlert {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(pal.warn.swiftUI)
+                Text(quotaMsg)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(pal.text.swiftUI)
+                    .lineLimit(1)
+            }
+        } else if let rexAlert = state.rex.activeAlert {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(rexAlert.phase == .done ? pal.good.swiftUI : (rexAlert.phase == .failed ? pal.bad.swiftUI : pal.warn.swiftUI))
+                    .frame(width: 8, height: 8)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Rex · \(rexAlert.title)")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(pal.text.swiftUI)
+                        .lineLimit(1)
+                    Text(rexAlert.detail)
+                        .font(.system(size: 10))
+                        .foregroundStyle(pal.dim.swiftUI)
+                        .lineLimit(1)
+                }
+            }
+        } else if let attention = state.rex.attentionBlocks.first {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(attention.phase == .failed ? pal.bad.swiftUI : pal.warn.swiftUI)
+                    .frame(width: 8, height: 8)
+                Text("Rex · \(attention.title)")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(pal.text.swiftUI)
+                    .lineLimit(1)
+                Text(attention.phase.label)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(pal.warn.swiftUI)
+            }
+        } else if !state.rex.workingBlocks.isEmpty {
+            let count = state.rex.workingBlocks.count
+            HStack(spacing: 8) {
+                Image(systemName: "terminal.fill")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(pal.accent.swiftUI)
+                Text(count == 1 ? state.rex.workingBlocks[0].title : "Rex · \(count) agents working")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(pal.text.swiftUI)
+                    .lineLimit(1)
+            }
         } else if state.timerState.isRunning || state.timerState.remainingSeconds > 0 {
             HStack(spacing: 8) {
                 SmoothRingGauge(
@@ -137,6 +201,15 @@ struct DynamicPillView: View {
                             .frame(maxWidth: 140, alignment: .leading)
                     }
                 }
+            }
+        } else if let rel = state.updater.availableRelease {
+            HStack(spacing: 7) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(pal.accent.swiftUI)
+                Text("Smooth \(rel.version) available")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(pal.text.swiftUI)
             }
         } else {
             HStack(spacing: 8) {

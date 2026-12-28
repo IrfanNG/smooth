@@ -15,7 +15,7 @@ struct SettingsView: View {
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(pal.text.swiftUI)
                     Spacer()
-                    Text("v0.6.0-mac2")
+                    Text("v0.6.0-mac3")
                         .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(pal.dim.swiftUI)
                 }
@@ -48,6 +48,10 @@ struct SettingsView: View {
                         get: { state.config.barEdge },
                         set: { val in state.updateConfig { $0.barEdge = val } }
                     ))
+                    pickerRow("Auto-hide bar", selection: Binding(
+                        get: { state.config.hideMode },
+                        set: { val in state.updateConfig { $0.hideMode = val } }
+                    ))
                     toggleRow("Show bar on every display", isOn: Binding(
                         get: { state.config.showBarOnAllScreens },
                         set: { val in state.updateConfig { $0.showBarOnAllScreens = val } }
@@ -64,6 +68,37 @@ struct SettingsView: View {
                         get: { state.config.searchEngine },
                         set: { val in state.updateConfig { $0.searchEngine = val } }
                     ))
+                }
+
+                settingsGroup("AI Usage & Rex Terminal") {
+                    toggleRow("Antigravity (Google AI Pro)", isOn: Binding(
+                        get: { state.config.ai.antigravity },
+                        set: { val in state.updateConfig { $0.ai.antigravity = val } }
+                    ))
+                    toggleRow("Claude (Desktop & Code)", isOn: Binding(
+                        get: { state.config.ai.claude },
+                        set: { val in state.updateConfig { $0.ai.claude = val } }
+                    ))
+                    toggleRow("Codex CLI", isOn: Binding(
+                        get: { state.config.ai.codex },
+                        set: { val in state.updateConfig { $0.ai.codex = val } }
+                    ))
+                    pickerRow("Rex Terminal alerts", selection: Binding(
+                        get: { state.config.ai.rexAgents },
+                        set: { val in state.updateConfig { $0.ai.rexAgents = val } }
+                    ))
+                    HStack {
+                        Text("Rex Lua Hook (~/.config/rex/init.lua)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(pal.dim.swiftUI)
+                        Spacer()
+                        Button("Copy Hook") {
+                            state.clipboard.copyTextToPasteboard(RexTerminalService.luaHookSnippet)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(pal.accent.swiftUI)
+                    }
                 }
 
                 settingsGroup("Islands") {
@@ -121,6 +156,41 @@ struct SettingsView: View {
                     shortcutRow("Home Panel", "⌥ H")
                     shortcutRow("Clipboard Stash", "⌥ V")
                     shortcutRow("Quick Settings", "⌥ A")
+                }
+
+                settingsGroup("Updates") {
+                    toggleRow("Check GitHub Releases for updates", isOn: Binding(
+                        get: { state.config.checkForUpdates },
+                        set: { val in state.updateConfig { $0.checkForUpdates = val } }
+                    ))
+                    HStack {
+                        if let rel = state.updater.availableRelease {
+                            Text("Smooth \(rel.version) is available")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(pal.accent.swiftUI)
+                            Spacer()
+                            Button("Download") {
+                                state.updater.openDownload()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(pal.onAccent.swiftUI)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(pal.accent.swiftUI))
+                        } else {
+                            Text(state.updater.isChecking ? "Checking…" : "Up to date (v\(UpdateService.currentVersion))")
+                                .font(.system(size: 12))
+                                .foregroundStyle(pal.dim.swiftUI)
+                            Spacer()
+                            Button("Check now") {
+                                state.updater.checkNow()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(pal.accent.swiftUI)
+                        }
+                    }
                 }
             }
             .padding(18)

@@ -74,10 +74,17 @@ public enum AISeat: String, Codable, CaseIterable, Sendable {
     case hidden
 }
 
+public enum RexAgentsMode: String, Codable, CaseIterable, Sendable {
+    case off
+    case needed
+    case all
+}
+
 public struct AIConfig: Codable, Equatable, Sendable {
+    public var antigravity: Bool = true
     public var claude: Bool = true
     public var codex: Bool = true
-    public var t3: Bool = true
+    public var rexAgents: RexAgentsMode = .all
     public var number: AINumberChoice = .fullest
     public var count: AICountMode = .left
     public var detail: AIDetailMode = .rings
@@ -128,6 +135,7 @@ public struct SmoothConfig: Codable, Equatable, Sendable {
     public var show24HourClock: Bool = true
     public var clipboardHistoryEnabled: Bool = true
     public var detectScreenshots: Bool = true
+    public var checkForUpdates: Bool = true
 
     public var ai: AIConfig = AIConfig()
     public var weather: WeatherConfig = WeatherConfig()

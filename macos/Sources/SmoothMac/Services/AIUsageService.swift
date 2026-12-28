@@ -5,8 +5,11 @@ import SmoothCore
 final class AIUsageService: ObservableObject {
     @Published var plans: [AIPlan] = []
     @Published var lastUpdated: Date? = nil
+    @Published var quotaAlert: String? = nil
 
     private var timer: Timer?
+    private var alertDismissTask: Task<Void, Never>?
+    private var previousUsage: [String: Double] = [:]
     private var config: AIConfig
 
     init(config: AIConfig) {
@@ -28,14 +31,73 @@ final class AIUsageService: ObservableObject {
         refresh()
     }
 
+    func dismissAlert() {
+        alertDismissTask?.cancel()
+        quotaAlert = nil
+    }
+
     func refresh() {
         let cfg = config
         Task.detached(priority: .utility) {
             let result = await Self.scanAll(config: cfg)
             await MainActor.run { [weak self] in
-                self?.plans = result
-                self?.lastUpdated = Date()
+                self?.applyResult(result)
             }
+        }
+    }
+
+    private func applyResult(_ nextPlans: [AIPlan]) {
+        let now = Int64(Date().timeIntervalSince1970)
+        for plan in nextPlans {
+            guard let win = plan.mainWindow(choice: config.number, now: now) else { continue }
+            if let old = previousUsage[plan.id],
+               let turn = AIUsageParser.turn(was: old, is: win.used) {
+                switch turn {
+                case .nearlyOut:
+                    showQuotaAlert("\(plan.name) limit nearly out (\(Int((100 - win.used).rounded()))% left)")
+                case .fresh:
+                    showQuotaAlert("\(plan.name) quota refreshed")
+                }
+            }
+            previousUsage[plan.id] = win.used
+        }
+        plans = nextPlans
+        lastUpdated = Date()
+    }
+
+    private func showQuotaAlert(_ message: String) {
+        quotaAlert = message
+        alertDismissTask?.cancel()
+        alertDismissTask = Task {
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            if !Task.isCancelled {
+                quotaAlert = nil
+            }
+        }
+    }
+
+    /// Writes an exact Antigravity (Google AI Pro) quota snapshot to `~/Library/Application Support/Smooth/antigravity.json`.
+    nonisolated static func writeAntigravityQuota(fiveHourUsed: Double, sevenDayUsed: Double?) {
+        let now = Int64(Date().timeIntervalSince1970)
+        var payload: [String: Any] = [
+            "plan": "Google AI Pro",
+            "seen": now,
+            "five_hour": [
+                "used_percentage": min(max(fiveHourUsed, 0), 100),
+                "resets_at": now + 5 * 3600
+            ]
+        ]
+        if let sd = sevenDayUsed {
+            payload["seven_day"] = [
+                "used_percentage": min(max(sd, 0), 100),
+                "resets_at": now + 7 * 86_400
+            ]
+        }
+        let dir = SmoothConfig.appSupportDirectory
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("antigravity.json")
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: url, options: .atomic)
         }
     }
 
@@ -45,7 +107,14 @@ final class AIUsageService: ObservableObject {
         let now = Int64(Date().timeIntervalSince1970)
         var all: [AIPlan] = []
 
-        // 1. Claude Code statusline file + Claude Desktop history on macOS
+        // 1. Antigravity (Google AI Pro)
+        if config.antigravity {
+            if let ag = scanAntigravity(home: home, now: now) {
+                all.append(ag)
+            }
+        }
+
+        // 2. Claude Code statusline file + Claude Desktop history on macOS
         if config.claude {
             let statusFile = SmoothConfig.appSupportDirectory.appendingPathComponent("claude.json")
             if let text = try? String(contentsOf: statusFile, encoding: .utf8),
@@ -62,7 +131,7 @@ final class AIUsageService: ObservableObject {
             }
         }
 
-        // 2. Codex CLI sessions (~/.codex/sessions)
+        // 3. Codex CLI sessions (~/.codex/sessions)
         if config.codex {
             let codexHome: URL
             if let env = ProcessInfo.processInfo.environment["CODEX_HOME"], !env.isEmpty {
@@ -73,23 +142,6 @@ final class AIUsageService: ObservableObject {
             let sessionsDir = codexHome.appendingPathComponent("sessions", isDirectory: true)
             if let plan = scanCodexSessions(in: sessionsDir) {
                 all.append(plan)
-            }
-        }
-
-        // 3. T3 Code provider caches (~/.t3/caches/*.json)
-        if config.t3 {
-            let t3Dir = home.appendingPathComponent(".t3/caches", isDirectory: true)
-            if let urls = try? fm.contentsOfDirectory(at: t3Dir, includingPropertiesForKeys: nil) {
-                var t3Plans: [AIPlan] = []
-                for url in urls where url.pathExtension == "json" {
-                    if let text = try? String(contentsOf: url, encoding: .utf8),
-                       let plan = AIUsageParser.parseT3Cache(text) {
-                        t3Plans.append(plan)
-                    }
-                }
-                let newest = t3Plans.map(\.seen).max() ?? 0
-                t3Plans.removeAll { $0.seen <= newest - 86_400 && newest > 86_400 }
-                all.append(contentsOf: t3Plans)
             }
         }
 
@@ -116,9 +168,10 @@ final class AIUsageService: ObservableObject {
         merged.sort { a, b in
             func rank(_ id: String) -> Int {
                 switch id {
-                case "claude": return 0
-                case "codex": return 1
-                default: return 2
+                case "antigravity": return 0
+                case "claude": return 1
+                case "codex": return 2
+                default: return 3
                 }
             }
             let ra = rank(a.id), rb = rank(b.id)
@@ -126,6 +179,76 @@ final class AIUsageService: ObservableObject {
             return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
         return merged
+    }
+
+    nonisolated private static func scanAntigravity(home: URL, now: Int64) -> AIPlan? {
+        let fm = FileManager.default
+        let explicitCandidates = [
+            SmoothConfig.appSupportDirectory.appendingPathComponent("antigravity.json"),
+            home.appendingPathComponent(".gemini/antigravity/quota.json"),
+            home.appendingPathComponent(".gemini/antigravity-cli/quota.json")
+        ]
+
+        // Prefer newest explicit quota file if present
+        var bestExplicit: AIPlan? = nil
+        for url in explicitCandidates {
+            guard let text = try? String(contentsOf: url, encoding: .utf8),
+                  let seen = fileMTime(url),
+                  let parsed = AIUsageParser.parseAntigravity(text, seen: seen)
+            else { continue }
+            if bestExplicit == nil || parsed.seen > bestExplicit!.seen {
+                bestExplicit = parsed
+            }
+        }
+        if let bestExplicit {
+            return bestExplicit
+        }
+
+        // Fallback: estimate Google AI Pro rolling 5h/7d activity if Antigravity is installed locally
+        let agDirs = [
+            home.appendingPathComponent(".gemini/antigravity", isDirectory: true),
+            home.appendingPathComponent(".gemini/antigravity-cli", isDirectory: true)
+        ]
+        guard agDirs.contains(where: { fm.fileExists(atPath: $0.path) }) else {
+            return nil
+        }
+
+        var timestamps: [Int64] = []
+        let cutoff = now - 7 * 86_400
+
+        for dir in agDirs {
+            // 1) history.jsonl lines with timestamps
+            let history = dir.appendingPathComponent("history.jsonl")
+            if let text = try? String(contentsOf: history, encoding: .utf8) {
+                for line in text.split(whereSeparator: \.isNewline).suffix(600) {
+                    if let data = String(line).data(using: .utf8),
+                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let ts = AIUsageParser.moment(obj["timestamp"] ?? obj["createdAt"] ?? obj["time"]),
+                       ts >= cutoff {
+                        timestamps.append(ts)
+                    }
+                }
+            }
+
+            // 2) brain/<conv-id> folder modification times
+            let brain = dir.appendingPathComponent("brain", isDirectory: true)
+            if let entries = try? fm.contentsOfDirectory(
+                at: brain,
+                includingPropertiesForKeys: [.contentModificationDateKey],
+                options: [.skipsHiddenFiles]
+            ) {
+                for entry in entries {
+                    if let dt = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
+                        let sec = Int64(dt.timeIntervalSince1970)
+                        if sec >= cutoff {
+                            timestamps.append(sec)
+                        }
+                    }
+                }
+            }
+        }
+
+        return AIUsageParser.estimateAntigravityFromActivity(timestamps: timestamps, now: now)
     }
 
     nonisolated private static func scanCodexSessions(in dir: URL) -> AIPlan? {

@@ -9,6 +9,7 @@ enum ActivePanel: Equatable {
     case clipboard
     case quickSettings
     case aiLimits
+    case rexAgents
     case cpu
     case memory
     case disk
@@ -39,6 +40,8 @@ final class SmoothAppState: ObservableObject {
     let weather: WeatherService
     let launcher: LauncherService
     let switcher: WindowSwitcherService
+    let rex: RexTerminalService
+    let updater: UpdateService
 
     private var cancellables = Set<AnyCancellable>()
     private var clockTimer: Timer?
@@ -60,6 +63,8 @@ final class SmoothAppState: ObservableObject {
         self.weather = WeatherService(config: cfg.weather)
         self.launcher = LauncherService()
         self.switcher = WindowSwitcherService()
+        self.rex = RexTerminalService(mode: cfg.ai.rexAgents)
+        self.updater = UpdateService(enabled: cfg.checkForUpdates)
 
         self.clipboard.isEnabled = cfg.clipboardHistoryEnabled
         self.clipboard.detectScreenshots = cfg.detectScreenshots
@@ -89,7 +94,9 @@ final class SmoothAppState: ObservableObject {
             media.objectWillChange,
             weather.objectWillChange,
             launcher.objectWillChange,
-            switcher.objectWillChange
+            switcher.objectWillChange,
+            rex.objectWillChange,
+            updater.objectWillChange
         ]
         for pub in publishers {
             pub.sink { [weak self] _ in
@@ -166,10 +173,12 @@ final class SmoothAppState: ObservableObject {
     func updateConfig(_ mutate: (inout SmoothConfig) -> Void) {
         let oldDock = config.autoHideMacDock
         let oldEdge = config.barEdge
+        let oldHide = config.hideMode
         let oldMultiScreen = config.showBarOnAllScreens
         let oldPins = config.pinnedBundleIDs
         let oldAI = config.ai
         let oldWeather = config.weather
+        let oldUpdates = config.checkForUpdates
 
         mutate(&config)
         config.save()
@@ -182,15 +191,30 @@ final class SmoothAppState: ObservableObject {
         }
         if oldAI != config.ai {
             aiUsage.updateConfig(config.ai)
+            rex.updateMode(config.ai.rexAgents)
         }
         if oldWeather != config.weather {
             weather.updateConfig(config.weather)
         }
+        if oldUpdates != config.checkForUpdates {
+            updater.updateEnabled(config.checkForUpdates)
+        }
         if oldDock != config.autoHideMacDock {
             AppsService.setDockAutoHideEnabled(config.autoHideMacDock)
         }
-        if oldEdge != config.barEdge || oldMultiScreen != config.showBarOnAllScreens {
+        if oldEdge != config.barEdge || oldMultiScreen != config.showBarOnAllScreens || oldHide != config.hideMode {
             onBarLayoutChanged?()
+        }
+    }
+
+    func moveIsland(_ dragging: IslandKind, before target: IslandKind) {
+        guard dragging != target,
+              let fromIdx = config.enabledIslands.firstIndex(of: dragging),
+              let toIdx = config.enabledIslands.firstIndex(of: target)
+        else { return }
+        updateConfig { cfg in
+            let item = cfg.enabledIslands.remove(at: fromIdx)
+            cfg.enabledIslands.insert(item, at: toIdx)
         }
     }
 

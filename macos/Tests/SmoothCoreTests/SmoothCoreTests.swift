@@ -87,4 +87,50 @@ final class SmoothCoreTests: XCTestCase {
         XCTAssertEqual(SmoothSearch.parseCommand("timer 10"), .startTimer(minutes: 10, focus: false))
         XCTAssertEqual(SmoothSearch.parseCommand("focus 25"), .startTimer(minutes: 25, focus: true))
     }
+
+    func testAntigravityGoogleAIProParser() {
+        let agJSON = #"{"plan":"Google AI Pro","five_hour":{"used_percentage":35,"resets_at":10000},"seven_day":{"used_percentage":18,"resets_at":500000}}"#
+        let plan = AIUsageParser.parseAntigravity(agJSON, seen: 500)
+        XCTAssertEqual(plan?.id, "antigravity")
+        XCTAssertEqual(plan?.maker, "Google AI Pro")
+        XCTAssertEqual(plan?.windows.count, 2)
+        XCTAssertEqual(plan?.windows.first?.used, 35)
+
+        let modelJSON = #"{"plan":"Google AI Pro","models":[{"label":"Gemini Pro","remaining_fraction":0.72,"resets_at":20000}]}"#
+        let mPlan = AIUsageParser.parseAntigravity(modelJSON, seen: 500)
+        XCTAssertEqual(mPlan?.windows.first?.label, "Gemini Pro")
+        XCTAssertLessThan(abs((mPlan?.windows.first?.used ?? 0) - 28.0), 0.01)
+
+        XCTAssertEqual(AIUsageParser.turn(was: 85, is: 92), .nearlyOut)
+        XCTAssertEqual(AIUsageParser.turn(was: 95, is: 10), .fresh)
+    }
+
+    func testRexTerminalParserAndAlerts() {
+        let rexJSON = """
+        {"sessions":[{"name":"smooth","windows":[{"blocks":[
+          {"id":"blk-1","title":"claude-code","program":"claude","program_status":{"state":"working","message":"Building Phase 3"}},
+          {"id":"blk-2","title":"swift test","program":"swift","program_status":{"state":"waiting","message":"Approve command"}}
+        ]}]}]}
+        """
+        let blocks = RexParser.parseRexLsJSON(rexJSON, now: 1000)
+        XCTAssertEqual(blocks.count, 2)
+        XCTAssertEqual(blocks[0].phase, .working)
+        XCTAssertEqual(blocks[1].phase, .needsInput)
+        XCTAssertEqual(blocks[0].sessionName, "smooth")
+
+        let next = [
+            RexAgentBlock(id: "blk-1", title: "claude-code", phase: .done),
+            RexAgentBlock(id: "blk-2", title: "swift test", phase: .needsInput)
+        ]
+        let alerts = RexParser.diffAlerts(previous: blocks, current: next, mode: .all)
+        XCTAssertEqual(alerts.count, 1)
+        XCTAssertEqual(alerts.first?.blockID, "blk-1")
+        XCTAssertEqual(alerts.first?.phase, .done)
+    }
+
+    func testReleaseVersionComparison() {
+        XCTAssertTrue(SmoothReleaseParser.isNewer(candidate: "0.6.0-mac3", current: "0.6.0-mac2"))
+        XCTAssertTrue(SmoothReleaseParser.isNewer(candidate: "0.7.0", current: "0.6.0-mac3"))
+        XCTAssertFalse(SmoothReleaseParser.isNewer(candidate: "0.6.0-mac3", current: "0.6.0-mac3"))
+    }
 }

@@ -76,8 +76,122 @@ public struct AIPlan: Equatable, Codable, Sendable, Identifiable {
     }
 }
 
+public enum AIQuotaTurn: Equatable, Sendable {
+    case nearlyOut
+    case fresh
+}
+
 public enum AIUsageParser {
     private static let daySeconds: Int64 = 86_400
+    private static let nearlyOutThreshold: Double = 90.0
+
+    /// Detects meaningful state transitions between two readings of the same window (port of `usage::turn`).
+    public static func turn(was: Double, is nowUsed: Double) -> AIQuotaTurn? {
+        if was < nearlyOutThreshold && nowUsed >= nearlyOutThreshold {
+            return .nearlyOut
+        }
+        if was >= nearlyOutThreshold && nowUsed < nearlyOutThreshold && nowUsed < was / 2.0 {
+            return .fresh
+        }
+        return nil
+    }
+
+    /// Parses Antigravity (Google AI Pro) quota JSON:
+    /// supports:
+    /// 1) `{"plan":"Google AI Pro","five_hour":{"used_percentage":32,"resets_at":...},"seven_day":{"used_percentage":18}}`
+    /// 2) `{"plan":"Google AI Pro","models":[{"label":"Gemini Pro","remaining_fraction":0.72,"resets_at":...}]}`
+    /// 3) `{"plan":"Google AI Pro","windows":[{"label":"5h Session","used":32,"minutes":300,"resets_at":...}]}`
+    public static func parseAntigravity(_ json: String, seen: Int64) -> AIPlan? {
+        guard let obj = decodeObject(json) else { return nil }
+        let planLabel = (obj["plan"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Google AI Pro"
+        var windows: [AIWindow] = []
+
+        let rateRoot = (obj["rate_limits"] as? [String: Any]) ?? obj
+        func parseWindowKey(_ key: String, defaultLength: Int64, label: String = "") -> AIWindow? {
+            guard let w = rateRoot[key] as? [String: Any] else { return nil }
+            let used: Double?
+            if let pct = number(w, keys: ["used_percentage", "usedPercent", "used"]) {
+                used = pct
+            } else if let rem = number(w, keys: ["remaining_fraction", "remainingFraction"]) {
+                used = (1.0 - min(max(rem, 0), 1)) * 100.0
+            } else if let remPct = number(w, keys: ["remaining_percentage", "remainingPercent"]) {
+                used = 100.0 - remPct
+            } else {
+                used = nil
+            }
+            guard let u = used else { return nil }
+            let resets = moment(w["resets_at"] ?? w["resetsAt"] ?? w["resetTime"]) ?? 0
+            let len = number(w, keys: ["window_minutes", "minutes"]).map { clampSeconds($0 * 60.0) } ?? defaultLength
+            return AIWindow(label: label, used: min(max(u, 0), 100), resetsAt: resets, lengthSeconds: len)
+        }
+
+        if let fh = parseWindowKey("five_hour", defaultLength: 5 * 3600) {
+            windows.append(fh)
+        }
+        if let sd = parseWindowKey("seven_day", defaultLength: 7 * daySeconds) {
+            windows.append(sd)
+        }
+
+        if windows.isEmpty, let models = obj["models"] as? [[String: Any]] {
+            for m in models {
+                let lbl = (m["label"] as? String) ?? (m["model"] as? String) ?? ""
+                let used: Double?
+                if let rem = number(m, keys: ["remaining_fraction", "remainingFraction"]) {
+                    used = (1.0 - min(max(rem, 0), 1)) * 100.0
+                } else if let pct = number(m, keys: ["used_percentage", "usedPercent", "used"]) {
+                    used = pct
+                } else {
+                    used = nil
+                }
+                guard let u = used else { continue }
+                let resets = moment(m["resets_at"] ?? m["resetsAt"] ?? m["resetTime"]) ?? 0
+                let len = number(m, keys: ["minutes"]).map { clampSeconds($0 * 60.0) } ?? (5 * 3600)
+                windows.append(AIWindow(label: lbl, used: min(max(u, 0), 100), resetsAt: resets, lengthSeconds: len))
+            }
+        }
+
+        if windows.isEmpty, let rawWins = obj["windows"] as? [[String: Any]] {
+            for w in rawWins {
+                guard let usedRaw = number(w, keys: ["used", "used_percentage", "usedPercent"]) else { continue }
+                let ofVal = number(w, keys: ["of"]).flatMap { $0 > 0 ? $0 : nil } ?? 100.0
+                let pct = min(max((usedRaw / ofVal) * 100.0, 0), 100)
+                let lbl = (w["label"] as? String) ?? ""
+                let resets = moment(w["resets_at"] ?? w["resetsAt"]) ?? 0
+                let len = number(w, keys: ["minutes"]).map { clampSeconds($0 * 60.0) } ?? (5 * 3600)
+                windows.append(AIWindow(label: lbl, used: pct, resetsAt: resets, lengthSeconds: len))
+            }
+        }
+
+        guard !windows.isEmpty else { return nil }
+        let updated = moment(obj["seen"] ?? obj["updated_at"]) ?? seen
+        return AIPlan(id: "antigravity", name: "Antigravity", maker: planLabel, windows: windows, seen: updated)
+    }
+
+    /// Zero-config rolling 5-hour & 7-day Google AI Pro estimator from local Antigravity session timestamps
+    /// when no explicit `antigravity.json` snapshot is present yet.
+    public static func estimateAntigravityFromActivity(timestamps: [Int64], now: Int64) -> AIPlan? {
+        let fiveHours: Int64 = 5 * 3600
+        let sevenDays: Int64 = 7 * daySeconds
+        let recent5h = timestamps.filter { $0 >= now - fiveHours && $0 <= now + 60 }
+        let recent7d = timestamps.filter { $0 >= now - sevenDays && $0 <= now + 60 }
+
+        // Typical Google AI Pro rolling budgets (estimated turns per window; overridden by exact antigravity.json)
+        let used5h = min(Double(recent5h.count) / 45.0 * 100.0, 100.0)
+        let used7d = min(Double(recent7d.count) / 450.0 * 100.0, 100.0)
+        let reset5h = (recent5h.min()).map { $0 + fiveHours } ?? 0
+        let reset7d = (recent7d.min()).map { $0 + sevenDays } ?? 0
+
+        return AIPlan(
+            id: "antigravity",
+            name: "Antigravity",
+            maker: "Google AI Pro",
+            windows: [
+                AIWindow(label: "", used: used5h, resetsAt: reset5h, lengthSeconds: fiveHours),
+                AIWindow(label: "", used: used7d, resetsAt: reset7d, lengthSeconds: sevenDays)
+            ],
+            seen: now
+        )
+    }
 
     public static func seats(config: AIConfig, plans: [AIPlan]) -> [AISeat] {
         var makers: [String] = []
