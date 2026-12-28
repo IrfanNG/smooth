@@ -14,6 +14,7 @@ final class RexTerminalService: ObservableObject {
     private var mode: RexAgentsMode
     private var timer: Timer?
     private var alertDismissTask: Task<Void, Never>?
+    private var isRefreshing: Bool = false
 
     nonisolated static var hookFileURL: URL {
         SmoothConfig.appSupportDirectory.appendingPathComponent("rex-agents.json")
@@ -42,12 +43,12 @@ final class RexTerminalService: ObservableObject {
     init(mode: RexAgentsMode) {
         self.mode = mode
         refresh()
-        let t = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.refresh()
             }
         }
-        t.tolerance = 1.5
+        t.tolerance = 3.0
         timer = t
     }
 
@@ -83,7 +84,8 @@ final class RexTerminalService: ObservableObject {
     }
 
     func refresh() {
-        guard mode != .off else { return }
+        guard mode != .off, !isRefreshing else { return }
+        isRefreshing = true
         let currentMode = mode
         let rexRunning = isRexProcessRunning()
 
@@ -91,12 +93,36 @@ final class RexTerminalService: ObservableObject {
             let cliPath = Self.findRexBinary()
             var merged: [RexAgentBlock] = []
 
-        // 1. Read official `rex ls --json` ONLY from a verified standalone CLI binary (never .app/Contents/MacOS GUI binary!)
-        if rexRunning, let bin = cliPath, Self.cliVerified {
-            if let output = Self.runRex(bin, args: ["ls", "--json"]) {
-                merged.append(contentsOf: RexParser.parseRexLsJSON(output))
+            // 1. Read official Rex CLI (`Rex Server.app/Contents/MacOS/rex`) when Rex is running
+            if rexRunning, let bin = cliPath {
+                // Local host ("This Mac")
+                let localSessions = Self.runRex(bin, args: ["--autostart=false", "--timeout", "2s", "ls", "--json"])
+                let localWindows = Self.runRex(bin, args: ["--autostart=false", "--timeout", "2s", "window", "ls", "--json"])
+                let localBlocks = Self.runRex(bin, args: ["--autostart=false", "--timeout", "2s", "block", "ls", "--json"])
+                merged.append(contentsOf: RexParser.parseRexResources(
+                    sessionsJSON: localSessions,
+                    windowsJSON: localWindows,
+                    blocksJSON: localBlocks,
+                    hostLabel: "This Mac"
+                ))
+
+                // Remote hosts (e.g. hermes@43.160.244.99, Tailscale hosts)
+                if let hostsJSON = Self.runRex(bin, args: ["--autostart=false", "--timeout", "2s", "hosts", "--json"]) {
+                    let remoteHosts = RexParser.parseHostsJSON(hostsJSON)
+                    for host in remoteHosts.prefix(4) {
+                        let rSessions = Self.runRex(bin, args: ["-S", host, "--autostart=false", "--timeout", "2s", "ls", "--json"])
+                        guard rSessions != nil else { continue }
+                        let rWindows = Self.runRex(bin, args: ["-S", host, "--autostart=false", "--timeout", "2s", "window", "ls", "--json"])
+                        let rBlocks = Self.runRex(bin, args: ["-S", host, "--autostart=false", "--timeout", "2s", "block", "ls", "--json"])
+                        merged.append(contentsOf: RexParser.parseRexResources(
+                            sessionsJSON: rSessions,
+                            windowsJSON: rWindows,
+                            blocksJSON: rBlocks,
+                            hostLabel: host
+                        ))
+                    }
+                }
             }
-        }
 
             // 2. Also read instant Lua hook snapshot if fresh (< 10 minutes old)
             let hookURL = Self.hookFileURL
@@ -118,6 +144,7 @@ final class RexTerminalService: ObservableObject {
             let available = cliPath != nil || rexRunning || FileManager.default.fileExists(atPath: "/Applications/Rex.app")
             await MainActor.run { [weak self] in
                 guard let self else { return }
+                self.isRefreshing = false
                 if self.isRexAvailable != available {
                     self.isRexAvailable = available
                 }
@@ -132,9 +159,9 @@ final class RexTerminalService: ObservableObject {
         }
     }
 
-    func focusRex(blockID: String? = nil) {
+    func focusRex(blockID: String? = nil, hostLabel: String? = nil) {
         dismissAlert()
-        // Bring Rex Terminal to front
+        // Bring existing Rex Terminal window to front (never launch a duplicate GUI app)
         let running = NSWorkspace.shared.runningApplications.first { app in
             let bid = (app.bundleIdentifier ?? "").lowercased()
             let name = (app.localizedName ?? "").lowercased()
@@ -147,10 +174,16 @@ final class RexTerminalService: ObservableObject {
             NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/Rex.app"))
         }
 
-        // Focus specific Rex pane/block via `rex focus <blockID>` when a standalone CLI is available
-        if let blockID, !blockID.isEmpty, Self.cliVerified, let bin = Self.findRexBinary() {
+        // Focus specific Rex pane/block via `rex focus <blockID>` when Rex CLI is available
+        if let blockID, !blockID.isEmpty, let bin = Self.findRexBinary() {
+            let host = hostLabel
             Task.detached(priority: .userInitiated) {
-                _ = Self.runRex(bin, args: ["focus", blockID])
+                var args = ["--autostart=false", "--timeout", "2s"]
+                if let host, !host.isEmpty, host != "This Mac" {
+                    args += ["-S", host]
+                }
+                args += ["focus", blockID]
+                _ = Self.runRex(bin, args: args)
             }
         }
     }
@@ -200,22 +233,16 @@ final class RexTerminalService: ObservableObject {
         }
     }
 
-    nonisolated private static let cliVerified: Bool = {
-        guard let bin = findRexBinary() else { return false }
-        // Only allow true CLI binaries outside .app/Contents/MacOS/ so we NEVER launch a GUI Rex window!
-        if bin.contains(".app/Contents/MacOS/") { return false }
-        return true
-    }()
-
     nonisolated private static func findRexBinary() -> String? {
         let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser.path
         var candidates: [String] = []
         if let dir = ProcessInfo.processInfo.environment["REX_BIN_DIR"], !dir.isEmpty {
             candidates.append((dir as NSString).appendingPathComponent("rex"))
         }
-        let home = fm.homeDirectoryForCurrentUser.path
         candidates.append(contentsOf: [
-            "/Applications/Rex.app/Contents/Resources/bin/rex",
+            // Official macOS Rex Server & CLI binary location!
+            "\(home)/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex",
             "/opt/homebrew/bin/rex",
             "/usr/local/bin/rex",
             "\(home)/.local/bin/rex"
@@ -223,8 +250,8 @@ final class RexTerminalService: ObservableObject {
         for path in candidates {
             guard fm.isExecutableFile(atPath: path) else { continue }
             let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-            // Safety guard: never invoke a macOS .app main GUI executable as a CLI!
-            if resolved.contains(".app/Contents/MacOS/") { continue }
+            // Safety guard: NEVER execute the GUI client (/Applications/Rex.app/Contents/MacOS/Rex)!
+            if resolved.contains("/Rex.app/Contents/MacOS/") { continue }
             return path
         }
         return nil

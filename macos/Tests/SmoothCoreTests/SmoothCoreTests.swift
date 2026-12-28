@@ -126,6 +126,18 @@ final class SmoothCoreTests: XCTestCase {
         XCTAssertEqual(alerts.count, 1)
         XCTAssertEqual(alerts.first?.blockID, "blk-1")
         XCTAssertEqual(alerts.first?.phase, .done)
+
+        // Real Rex CLI hosts + sessions + blocks JSON schema
+        let hostsJSON = #"{"hosts":[{"host":{"label":"hermes@43.160.244.99"}}]}"#
+        XCTAssertEqual(RexParser.parseHostsJSON(hostsJSON), ["hermes@43.160.244.99"])
+
+        let sessJSON = #"{"sessions":[{"session_id":"session:1","label":"icy-marsh"}]}"#
+        let blkJSON = #"{"blocks":[{"block_id":"block:1","label":"shell","flavor":"com.superlogical.terminal.shell","window_id":"window:1"}]}"#
+        let realBlocks = RexParser.parseRexResources(sessionsJSON: sessJSON, windowsJSON: nil, blocksJSON: blkJSON, hostLabel: "This Mac")
+        XCTAssertEqual(realBlocks.count, 1)
+        XCTAssertEqual(realBlocks.first?.id, "block:1")
+        XCTAssertEqual(realBlocks.first?.sessionName, "icy-marsh")
+        XCTAssertEqual(realBlocks.first?.hostLabel, "This Mac")
     }
 
     func testReleaseVersionComparison() {

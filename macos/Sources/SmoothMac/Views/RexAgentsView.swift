@@ -105,7 +105,7 @@ struct RexAgentsView: View {
 
     private func blockRow(_ block: RexAgentBlock) -> some View {
         Button {
-            state.rex.focusRex(blockID: block.id)
+            state.rex.focusRex(blockID: block.id, hostLabel: block.hostLabel)
             state.closePanel()
         } label: {
             HStack(spacing: 10) {
@@ -128,7 +128,7 @@ struct RexAgentsView: View {
                                 .background(Capsule().fill(pal.well.swiftUI))
                         }
                     }
-                    Text(block.detail.isEmpty ? block.phase.label : block.detail)
+                    Text(block.detail.isEmpty ? block.hostLabel : block.detail)
                         .font(.system(size: 11.5))
                         .foregroundStyle(pal.dim.swiftUI)
                         .lineLimit(1)
