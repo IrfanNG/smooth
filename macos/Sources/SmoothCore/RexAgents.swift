@@ -177,38 +177,48 @@ public enum RexParser {
         }
     }
 
+    private static func firstNonEmpty(_ values: [Any?], fallback: String = "") -> String {
+        for raw in values {
+            if let s = raw as? String, !s.isEmpty {
+                return s
+            }
+        }
+        return fallback
+    }
+
     private static func parseBlockDict(_ dict: [String: Any], sessionName: String, now: Int64) -> RexAgentBlock? {
-        let id = (dict["id"] as? String)
-            ?? (dict["block_id"] as? String)
-            ?? (dict["uuid"] as? String)
-            ?? ""
+        let id = firstNonEmpty([dict["id"], dict["block_id"], dict["uuid"]])
         guard !id.isEmpty else { return nil }
 
         let statusObj = dict["program_status"] as? [String: Any]
-        let rawPhase = (statusObj?["state"] as? String)
-            ?? (statusObj?["status"] as? String)
-            ?? (dict["program_status"] as? String)
-            ?? (dict["status"] as? String)
-            ?? (dict["phase"] as? String)
-            ?? (dict["state"] as? String)
-            ?? "idle"
+        let rawPhase = firstNonEmpty([
+            statusObj?["state"],
+            statusObj?["status"],
+            dict["program_status"],
+            dict["status"],
+            dict["phase"],
+            dict["state"]
+        ], fallback: "idle")
 
         let phase = mapPhase(rawPhase)
-        let title = (dict["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            ?? (statusObj?["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            ?? (dict["command"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            ?? (dict["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            ?? "Rex Pane"
-        let program = (dict["program"] as? String)
-            ?? (dict["process"] as? String)
-            ?? (statusObj?["program"] as? String)
-            ?? ""
-        let detail = (statusObj?["message"] as? String)
-            ?? (statusObj?["detail"] as? String)
-            ?? (dict["detail"] as? String)
-            ?? (dict["message"] as? String)
-            ?? ""
-        let sess = (dict["session"] as? String) ?? sessionName
+        let title = firstNonEmpty([
+            dict["title"],
+            statusObj?["title"],
+            dict["command"],
+            dict["name"]
+        ], fallback: "Rex Pane")
+        let program = firstNonEmpty([
+            dict["program"],
+            dict["process"],
+            statusObj?["program"]
+        ])
+        let detail = firstNonEmpty([
+            statusObj?["message"],
+            statusObj?["detail"],
+            dict["detail"],
+            dict["message"]
+        ])
+        let sess = firstNonEmpty([dict["session"]], fallback: sessionName)
         let updated = AIUsageParser.moment(dict["updated_at"] ?? statusObj?["updated_at"]) ?? now
 
         return RexAgentBlock(
