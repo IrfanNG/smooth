@@ -1,0 +1,102 @@
+import AppKit
+import SmoothCore
+
+@main
+@MainActor
+struct SmoothMacEntry {
+    static func main() {
+        let args = CommandLine.arguments
+        if args.contains("--version") {
+            print("Smooth 0.6.0-mac1")
+            return
+        }
+        if args.contains("--restore-dock") {
+            AppsService.restoreDockIfNeeded()
+            print("Restored macOS Dock state.")
+            return
+        }
+
+        let app = NSApplication.shared
+        let delegate = SmoothAppDelegate()
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        app.run()
+    }
+}
+
+@MainActor
+final class SmoothAppDelegate: NSObject, NSApplicationDelegate {
+    private var state: SmoothAppState!
+    private var windowManager: WindowManager!
+    private var hotkeyService: HotkeyService!
+    private var statusItem: NSStatusItem?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        state = SmoothAppState()
+        windowManager = WindowManager(state: state)
+
+        if state.config.autoHideMacDock {
+            AppsService.setDockAutoHideEnabled(true)
+        }
+
+        setupMenuBarItem()
+        windowManager.showBar()
+
+        hotkeyService = HotkeyService { [weak self] hk in
+            Task { @MainActor in
+                switch hk {
+                case .homePill:
+                    self?.state.togglePanel(.home)
+                case .clipboard:
+                    self?.state.togglePanel(.clipboard)
+                case .quickSettings:
+                    self?.state.togglePanel(.quickSettings)
+                }
+            }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        AppsService.restoreDockIfNeeded()
+    }
+
+    private func setupMenuBarItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = item.button {
+            button.image = NSImage(systemSymbolName: "capsule.fill", accessibilityDescription: "Smooth")
+        }
+
+        let menu = NSMenu()
+        menu.addItem(NSMenuItem(title: "Toggle Home Panel (⌥Space)", action: #selector(openHome), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Clipboard Stash (⌥V)", action: #selector(openClipboard), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Quick Settings (⌥A)", action: #selector(openQuickSettings), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "AI Plan Limits", action: #selector(openAILimits), keyEquivalent: ""))
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Show / Hide Bar", action: #selector(toggleBar), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ","))
+        menu.addItem(NSMenuItem(title: "Restore macOS Dock", action: #selector(restoreDock), keyEquivalent: ""))
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit Smooth", action: #selector(quitApp), keyEquivalent: "q"))
+
+        for entry in menu.items {
+            entry.target = self
+        }
+        item.menu = menu
+        statusItem = item
+    }
+
+    @objc private func openHome() { state.togglePanel(.home) }
+    @objc private func openClipboard() { state.togglePanel(.clipboard) }
+    @objc private func openQuickSettings() { state.togglePanel(.quickSettings) }
+    @objc private func openAILimits() { state.togglePanel(.aiLimits) }
+    @objc private func openSettings() { state.togglePanel(.settings) }
+    @objc private func toggleBar() { windowManager.toggleBarVisibility() }
+    @objc private func restoreDock() {
+        state.updateConfig { $0.autoHideMacDock = false }
+        AppsService.restoreDockIfNeeded()
+    }
+    @objc private func quitApp() {
+        AppsService.restoreDockIfNeeded()
+        NSApp.terminate(nil)
+    }
+}

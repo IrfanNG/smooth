@@ -1,0 +1,47 @@
+# Smooth for macOS (MacBook Edition)
+
+A native macOS port of [Smooth](https://github.com/fursonek/smooth), built with **Swift + AppKit + SwiftUI** for macOS 14+ (Apple Silicon & Intel).
+
+> **Status: Phase 1 Core MVP.** Floating glass islands bar, Dynamic Pill, Home Panel, Clipboard Stash + Screenshot/OTP capture, AI Plan Limits, and Quick Settings are implemented and packaged as a native `.app` / `.dmg`.
+
+## What is included in Phase 1 (Core MVP)
+
+- **Floating Glass Bar** — wallpaper-tinted frosted glass islands (`NSVisualEffectView` + Smooth's exact HSL/contrast palette & spring motion curves) floating at the bottom or top of your MacBook screen.
+- **Apps Island** — pinned & running macOS apps with hover spring magnification, active/running indicators, right-click Pin/Unpin/Show in Finder/Quit, and an optional **safe macOS Dock auto-hide** mode that backs up your previous Dock setting and restores it automatically on quit (or via `--restore-dock` / Menu Bar).
+- **Dynamic Pill & Home Panel (`⌥ Space`)** — live Now Playing (Spotify / Apple Music) with animated sound wave, running Timer & Focus 25 mode, detected OTP login codes, recent screenshots, Stash list, To-do list, and Week Calendar with natural-language quick add (`Dentist tomorrow 3pm`).
+- **Clipboard Stash (`⌥ V`)** — searches and filters text, links, hex colours, files, and images/screenshots; respects password manager privacy markers (1Password, Bitwarden, Keychain); supports Keep/Pin, Copy, and Paste.
+- **AI Plan Limits** — reads local quota files left by **Claude Desktop** (`~/Library/Application Support/Claude/plan-usage-history.json`), **Claude Code** (`~/Library/Application Support/Smooth/claude.json`), **Codex CLI** (`~/.codex/sessions/*.jsonl`), **T3 Code** (`~/.t3/caches/*.json`), plus custom JSON files or `https://` URLs.
+- **Quick Settings (`⌥ A`)** — Wi-Fi, Bluetooth, Sound output, Battery status, Brightness & Volume pill sliders, Quiet/Focus/Dark Mode/Interactive Screenshot/Native Colour Picker tiles.
+- **System & Weather Islands** — live CPU sparkline, Memory ring gauge, Storage free space, and Open-Meteo weather forecast.
+
+## Building on a MacBook
+
+Requires macOS 14+ and Xcode Command Line Tools (`xcode-select --install`):
+
+```bash
+cd macos
+swift test
+./scripts/bundle.sh release
+open dist/Smooth.app
+```
+
+The bundle script outputs:
+- `macos/dist/Smooth.app`
+- `macos/dist/Smooth-macOS.dmg`
+
+Or download a prebuilt artifact directly from the **macOS Build & Test** workflow in GitHub Actions.
+
+## Safety & Recovery
+
+If you enabled *Auto-hide macOS Dock while Smooth runs* and ever want to reset your Dock manually:
+
+```bash
+./dist/Smooth.app/Contents/MacOS/Smooth --restore-dock
+```
+
+You can also click **Restore macOS Dock** from the Smooth menu bar icon at any time.
+
+## Planned Next Phases
+
+- **Phase 2**: Native Spotlight-style App & File Launcher (`⌘ Space` / `⌥ K`) + Live Window Switcher (`⌥ Tab`) using Accessibility & ScreenCaptureKit.
+- **Phase 3**: Multi-monitor bars, drag-to-reorder islands, T3 Code live agent notifications, and native auto-updater via GitHub Releases.

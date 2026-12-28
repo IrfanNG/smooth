@@ -1,0 +1,272 @@
+import AppKit
+import Combine
+import SmoothCore
+
+enum ActivePanel: Equatable {
+    case home
+    case clipboard
+    case quickSettings
+    case aiLimits
+    case cpu
+    case memory
+    case disk
+    case weather
+    case settings
+}
+
+@MainActor
+final class SmoothAppState: ObservableObject {
+    @Published var config: SmoothConfig
+    @Published var activePanel: ActivePanel? = nil
+    @Published var now: Date = Date()
+
+    // Home panel productivity data
+    @Published var todos: [TodoItem] = []
+    @Published var events: [CalendarEventItem] = []
+    @Published var timerState: TimerState = TimerState()
+    @Published var isQuietMode: Bool = false
+
+    // Services
+    let wallpaper: WallpaperService
+    let apps: AppsService
+    let monitor: SystemMonitorService
+    let clipboard: ClipboardService
+    let aiUsage: AIUsageService
+    let audio: AudioBrightnessService
+    let media: MediaService
+    let weather: WeatherService
+
+    private var cancellables = Set<AnyCancellable>()
+    private var clockTimer: Timer?
+
+    private static var todosURL: URL { SmoothConfig.appSupportDirectory.appendingPathComponent("todos.json") }
+    private static var eventsURL: URL { SmoothConfig.appSupportDirectory.appendingPathComponent("events.json") }
+
+    init() {
+        let cfg = SmoothConfig.load()
+        self.config = cfg
+
+        self.wallpaper = WallpaperService()
+        self.apps = AppsService(pinnedBundleIDs: cfg.pinnedBundleIDs)
+        self.monitor = SystemMonitorService()
+        self.clipboard = ClipboardService()
+        self.aiUsage = AIUsageService(config: cfg.ai)
+        self.audio = AudioBrightnessService()
+        self.media = MediaService()
+        self.weather = WeatherService(config: cfg.weather)
+
+        self.clipboard.isEnabled = cfg.clipboardHistoryEnabled
+        self.clipboard.detectScreenshots = cfg.detectScreenshots
+
+        loadTodosAndEvents()
+        bindServiceUpdates()
+
+        clockTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.tickSecond()
+            }
+        }
+    }
+
+    deinit {
+        clockTimer?.invalidate()
+    }
+
+    private func bindServiceUpdates() {
+        let publishers: [ObservableObjectPublisher] = [
+            wallpaper.objectWillChange,
+            apps.objectWillChange,
+            monitor.objectWillChange,
+            clipboard.objectWillChange,
+            aiUsage.objectWillChange,
+            audio.objectWillChange,
+            media.objectWillChange,
+            weather.objectWillChange
+        ]
+        for pub in publishers {
+            pub.sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }.store(in: &cancellables)
+        }
+    }
+
+    private func tickSecond() {
+        now = Date()
+        if timerState.isRunning {
+            if timerState.remainingSeconds > 0 {
+                timerState.remainingSeconds -= 1
+            } else {
+                timerState.isRunning = false
+                timerState.isFocusMode = false
+                NSSound.beep()
+            }
+        }
+    }
+
+    // MARK: - Computed Visual Tokens
+
+    var isDarkPalette: Bool {
+        switch config.theme {
+        case .dark: return true
+        case .light: return false
+        case .auto: return audio.isDarkMode
+        }
+    }
+
+    var palette: SmoothPalette {
+        let accent: SmoothColor
+        if config.followWallpaperAccent, let extracted = wallpaper.extractedAccent {
+            accent = extracted
+        } else if let custom = SmoothColor.parseHex(config.customAccentHex) {
+            accent = SmoothColor.vivid(custom)
+        } else {
+            accent = .defaultAccent
+        }
+        return SmoothPalette(dark: isDarkPalette, accent: accent, strength: config.glassStrength)
+    }
+
+    var motion: MotionTokens {
+        MotionTokens(
+            style: config.motionStyle,
+            speed: config.motionSpeed,
+            reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        )
+    }
+
+    // MARK: - Panel Navigation
+
+    var onPanelVisibilityChanged: ((ActivePanel?) -> Void)?
+    var onBarLayoutChanged: (() -> Void)?
+
+    func togglePanel(_ panel: ActivePanel) {
+        if activePanel == panel {
+            activePanel = nil
+        } else {
+            activePanel = panel
+        }
+        onPanelVisibilityChanged?(activePanel)
+    }
+
+    func closePanel() {
+        guard activePanel != nil else { return }
+        activePanel = nil
+        onPanelVisibilityChanged?(nil)
+    }
+
+    // MARK: - Config Persistence
+
+    func updateConfig(_ mutate: (inout SmoothConfig) -> Void) {
+        let oldDock = config.autoHideMacDock
+        let oldEdge = config.barEdge
+        let oldPins = config.pinnedBundleIDs
+        let oldAI = config.ai
+        let oldWeather = config.weather
+
+        mutate(&config)
+        config.save()
+
+        clipboard.isEnabled = config.clipboardHistoryEnabled
+        clipboard.detectScreenshots = config.detectScreenshots
+
+        if oldPins != config.pinnedBundleIDs {
+            apps.updatePinned(config.pinnedBundleIDs)
+        }
+        if oldAI != config.ai {
+            aiUsage.updateConfig(config.ai)
+        }
+        if oldWeather != config.weather {
+            weather.updateConfig(config.weather)
+        }
+        if oldDock != config.autoHideMacDock {
+            AppsService.setDockAutoHideEnabled(config.autoHideMacDock)
+        }
+        if oldEdge != config.barEdge {
+            onBarLayoutChanged?()
+        }
+    }
+
+    func togglePinApp(_ bundleID: String) {
+        updateConfig { cfg in
+            if let idx = cfg.pinnedBundleIDs.firstIndex(of: bundleID) {
+                cfg.pinnedBundleIDs.remove(at: idx)
+            } else {
+                cfg.pinnedBundleIDs.append(bundleID)
+            }
+        }
+    }
+
+    // MARK: - Timer & Focus
+
+    func startTimer(minutes: Int, focus: Bool = false) {
+        timerState.totalSeconds = minutes * 60
+        timerState.remainingSeconds = minutes * 60
+        timerState.isRunning = true
+        timerState.isFocusMode = focus
+    }
+
+    func toggleTimerPause() {
+        guard timerState.totalSeconds > 0 else { return }
+        timerState.isRunning.toggle()
+    }
+
+    func stopTimer() {
+        timerState = TimerState()
+    }
+
+    // MARK: - Todos & Events
+
+    func addTodo(_ title: String) {
+        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        todos.insert(TodoItem(title: clean), at: 0)
+        saveTodos()
+    }
+
+    func toggleTodo(_ item: TodoItem) {
+        guard let idx = todos.firstIndex(where: { $0.id == item.id }) else { return }
+        todos[idx].isDone.toggle()
+        saveTodos()
+    }
+
+    func deleteTodo(_ item: TodoItem) {
+        todos.removeAll { $0.id == item.id }
+        saveTodos()
+    }
+
+    func quickAddEvent(_ input: String) {
+        guard let parsed = QuickAddParser.parse(input, referenceDate: now) else { return }
+        events.append(parsed)
+        events.sort { ($0.dayKey, $0.minutesFromMidnight ?? -1) < ($1.dayKey, $1.minutesFromMidnight ?? -1) }
+        saveEvents()
+    }
+
+    func deleteEvent(_ event: CalendarEventItem) {
+        events.removeAll { $0.id == event.id }
+        saveEvents()
+    }
+
+    private func loadTodosAndEvents() {
+        if let data = try? Data(contentsOf: Self.todosURL),
+           let decoded = try? JSONDecoder().decode([TodoItem].self, from: data) {
+            todos = decoded
+        }
+        if let data = try? Data(contentsOf: Self.eventsURL),
+           let decoded = try? JSONDecoder().decode([CalendarEventItem].self, from: data) {
+            events = decoded
+        }
+    }
+
+    private func saveTodos() {
+        try? FileManager.default.createDirectory(at: SmoothConfig.appSupportDirectory, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(todos) {
+            try? data.write(to: Self.todosURL, options: .atomic)
+        }
+    }
+
+    private func saveEvents() {
+        try? FileManager.default.createDirectory(at: SmoothConfig.appSupportDirectory, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(events) {
+            try? data.write(to: Self.eventsURL, options: .atomic)
+        }
+    }
+}

@@ -1,0 +1,48 @@
+name: macOS Build & Test
+
+on:
+  push:
+    branches: [main, macos]
+    paths:
+      - 'macos/**'
+      - '.github/workflows/macos.yml'
+  pull_request:
+    paths:
+      - 'macos/**'
+      - '.github/workflows/macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Swift toolchain
+        run: swift --version
+
+      - name: Run SmoothCore unit tests
+        working-directory: macos
+        run: swift test
+
+      - name: Build release Smooth.app and DMG
+        working-directory: macos
+        run: |
+          chmod +x scripts/bundle.sh
+          ./scripts/bundle.sh release
+          ./dist/Smooth.app/Contents/MacOS/Smooth --version
+
+      - name: Upload Smooth-macOS.dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Smooth-macOS-arm64
+          path: |
+            macos/dist/Smooth-macOS.dmg
+            macos/dist/Smooth.app

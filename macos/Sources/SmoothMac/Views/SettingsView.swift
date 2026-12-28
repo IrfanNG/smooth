@@ -1,0 +1,190 @@
+import SmoothCore
+import SwiftUI
+
+struct SettingsView: View {
+    @ObservedObject var state: SmoothAppState
+    @State private var cityQuery: String = ""
+
+    private var pal: SmoothPalette { state.palette }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("Smooth for macOS")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(pal.text.swiftUI)
+                    Spacer()
+                    Text("v0.6.0-mac1")
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(pal.dim.swiftUI)
+                }
+
+                settingsGroup("Appearance") {
+                    pickerRow("Theme", selection: Binding(
+                        get: { state.config.theme },
+                        set: { val in state.updateConfig { $0.theme = val } }
+                    ))
+                    pickerRow("Glass", selection: Binding(
+                        get: { state.config.glass },
+                        set: { val in state.updateConfig { $0.glass = val } }
+                    ))
+                    toggleRow("Accent follows wallpaper", isOn: Binding(
+                        get: { state.config.followWallpaperAccent },
+                        set: { val in state.updateConfig { $0.followWallpaperAccent = val } }
+                    ))
+                    pickerRow("Motion style", selection: Binding(
+                        get: { state.config.motionStyle },
+                        set: { val in state.updateConfig { $0.motionStyle = val } }
+                    ))
+                    pickerRow("Motion speed", selection: Binding(
+                        get: { state.config.motionSpeed },
+                        set: { val in state.updateConfig { $0.motionSpeed = val } }
+                    ))
+                }
+
+                settingsGroup("Bar & macOS Dock") {
+                    pickerRow("Position", selection: Binding(
+                        get: { state.config.barEdge },
+                        set: { val in state.updateConfig { $0.barEdge = val } }
+                    ))
+                    toggleRow("Auto-hide macOS Dock while Smooth runs", isOn: Binding(
+                        get: { state.config.autoHideMacDock },
+                        set: { val in state.updateConfig { $0.autoHideMacDock = val } }
+                    ))
+                    toggleRow("24-hour clock", isOn: Binding(
+                        get: { state.config.show24HourClock },
+                        set: { val in state.updateConfig { $0.show24HourClock = val } }
+                    ))
+                }
+
+                settingsGroup("Islands") {
+                    ForEach(IslandKind.allCases) { island in
+                        toggleRow(island.title, isOn: Binding(
+                            get: { state.config.enabledIslands.contains(island) },
+                            set: { on in
+                                guard !island.isFixed else { return }
+                                state.updateConfig { cfg in
+                                    if on {
+                                        if !cfg.enabledIslands.contains(island) {
+                                            cfg.enabledIslands.append(island)
+                                        }
+                                    } else {
+                                        cfg.enabledIslands.removeAll { $0 == island }
+                                    }
+                                }
+                            }
+                        ))
+                        .disabled(island.isFixed)
+                        .opacity(island.isFixed ? 0.65 : 1.0)
+                    }
+                }
+
+                settingsGroup("Weather City") {
+                    HStack(spacing: 8) {
+                        TextField(state.config.weather.cityName, text: $cityQuery)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(pal.text.swiftUI)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(pal.well.swiftUI))
+                        Button("Set") {
+                            let q = cityQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !q.isEmpty else { return }
+                            state.weather.lookupCity(q) { name, lat, lon in
+                                state.updateConfig { cfg in
+                                    cfg.weather.cityName = name
+                                    cfg.weather.latitude = lat
+                                    cfg.weather.longitude = lon
+                                }
+                                cityQuery = ""
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(pal.accent.swiftUI)
+                    }
+                }
+
+                settingsGroup("Global Shortcuts") {
+                    shortcutRow("Home Panel", "⌥ Space")
+                    shortcutRow("Clipboard Stash", "⌥ V")
+                    shortcutRow("Quick Settings", "⌥ A")
+                }
+            }
+            .padding(18)
+        }
+    }
+
+    private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(pal.dim.swiftUI)
+            VStack(spacing: 8) {
+                content()
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(pal.card.swiftUI))
+        }
+    }
+
+    private func toggleRow(_ label: String, isOn: Binding<Bool>) -> some View {
+        HStack {
+            Text(label)
+                .font(.system(size: 12.5))
+                .foregroundStyle(pal.text.swiftUI)
+            Spacer()
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+        }
+    }
+
+    private func pickerRow<T: RawRepresentable & CaseIterable & Hashable>(_ label: String, selection: Binding<T>) -> some View where T.RawValue == String, T.AllCases: RandomAccessCollection {
+        HStack {
+            Text(label)
+                .font(.system(size: 12.5))
+                .foregroundStyle(pal.text.swiftUI)
+            Spacer()
+            HStack(spacing: 3) {
+                ForEach(Array(T.allCases), id: \.self) { option in
+                    let active = selection.wrappedValue == option
+                    Button {
+                        selection.wrappedValue = option
+                    } label: {
+                        Text(option.rawValue.capitalized)
+                            .font(.system(size: 11, weight: active ? .semibold : .regular))
+                            .foregroundStyle(active ? pal.onAccent.swiftUI : pal.dim.swiftUI)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(active ? pal.accent.swiftUI : Color.clear)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(2)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(pal.well.swiftUI))
+        }
+    }
+
+    private func shortcutRow(_ title: String, _ keys: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 12.5))
+                .foregroundStyle(pal.text.swiftUI)
+            Spacer()
+            Text(keys)
+                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(pal.dim.swiftUI)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: 6).fill(pal.well.swiftUI))
+        }
+    }
+}
