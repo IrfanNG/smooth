@@ -49,22 +49,3 @@ jobs:
           path: |
             macos/dist/Smooth-macOS.dmg
             macos/dist/Smooth.app
-
-  render-screenshots:
-    runs-on: macos-14
-    timeout-minutes: 8
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Render real SwiftUI preview screenshots (Apple Silicon Metal)
-        working-directory: macos
-        run: |
-          swift run Smooth --render-previews ./dist/screenshots
-          ls -la ./dist/screenshots
-
-      - name: Upload macOS preview screenshots
-        uses: actions/upload-artifact@v4
-        with:
-          name: Smooth-macOS-screenshots
-          path: macos/dist/screenshots

@@ -2,7 +2,13 @@
 
 A native macOS port of [Smooth](https://github.com/fursonek/smooth), built with **Swift + AppKit + SwiftUI** for macOS 14+ (Apple Silicon & Intel).
 
-> **Status: Phase 1 Core MVP.** Floating glass islands bar, Dynamic Pill, Home Panel, Clipboard Stash + Screenshot/OTP capture, AI Plan Limits, and Quick Settings are implemented and packaged as a native `.app` / `.dmg`.
+![Smooth for macOS Dark Mode — Quick Settings, Home Panel, AI Plan Limits, and Floating Glass Bar](docs/screenshots/macos-dark-overview.png)
+
+![Smooth for macOS Light Mode — Weather, Home Panel, and Quick Settings](docs/screenshots/macos-light-overview.png)
+
+![Smooth for macOS Clipboard Stash, Screenshot Pill, and Processor Widget](docs/screenshots/macos-clipboard.png)
+
+> **Status: Phase 1 Core MVP.** Floating glass islands bar, Dynamic Pill, Home Panel, Clipboard Stash + Screenshot/OTP capture, AI Plan Limits, and Quick Settings are implemented and packaged as a native Universal `.app` / `.dmg` (`arm64` + `x86_64`).
 
 ## What is included in Phase 1 (Core MVP)
 
