@@ -4,6 +4,8 @@ import SmoothCore
 
 enum ActivePanel: Equatable {
     case home
+    case launcher
+    case windowSwitcher
     case clipboard
     case quickSettings
     case aiLimits
@@ -35,6 +37,8 @@ final class SmoothAppState: ObservableObject {
     let audio: AudioBrightnessService
     let media: MediaService
     let weather: WeatherService
+    let launcher: LauncherService
+    let switcher: WindowSwitcherService
 
     private var cancellables = Set<AnyCancellable>()
     private var clockTimer: Timer?
@@ -54,6 +58,8 @@ final class SmoothAppState: ObservableObject {
         self.audio = AudioBrightnessService()
         self.media = MediaService()
         self.weather = WeatherService(config: cfg.weather)
+        self.launcher = LauncherService()
+        self.switcher = WindowSwitcherService()
 
         self.clipboard.isEnabled = cfg.clipboardHistoryEnabled
         self.clipboard.detectScreenshots = cfg.detectScreenshots
@@ -81,7 +87,9 @@ final class SmoothAppState: ObservableObject {
             aiUsage.objectWillChange,
             audio.objectWillChange,
             media.objectWillChange,
-            weather.objectWillChange
+            weather.objectWillChange,
+            launcher.objectWillChange,
+            switcher.objectWillChange
         ]
         for pub in publishers {
             pub.sink { [weak self] _ in
@@ -158,6 +166,7 @@ final class SmoothAppState: ObservableObject {
     func updateConfig(_ mutate: (inout SmoothConfig) -> Void) {
         let oldDock = config.autoHideMacDock
         let oldEdge = config.barEdge
+        let oldMultiScreen = config.showBarOnAllScreens
         let oldPins = config.pinnedBundleIDs
         let oldAI = config.ai
         let oldWeather = config.weather
@@ -180,7 +189,7 @@ final class SmoothAppState: ObservableObject {
         if oldDock != config.autoHideMacDock {
             AppsService.setDockAutoHideEnabled(config.autoHideMacDock)
         }
-        if oldEdge != config.barEdge {
+        if oldEdge != config.barEdge || oldMultiScreen != config.showBarOnAllScreens {
             onBarLayoutChanged?()
         }
     }

@@ -63,4 +63,28 @@ final class SmoothCoreTests: XCTestCase {
         XCTAssertEqual(ev?.title, "Dentist")
         XCTAssertEqual(ev?.minutesFromMidnight, 15 * 60)
     }
+
+    func testCalculator() {
+        XCTAssertEqual(SmoothCalculator.evaluate("2*(3+4)").map(SmoothCalculator.format), "14")
+        XCTAssertEqual(SmoothCalculator.evaluate("15% of 80").map(SmoothCalculator.format), "12")
+        XCTAssertEqual(SmoothCalculator.evaluate("sqrt(144) + 5,000").map(SmoothCalculator.format), "5012")
+        XCTAssertEqual(SmoothCalculator.evaluate("2^10").map(SmoothCalculator.format), "1024")
+        XCTAssertNil(SmoothCalculator.evaluate("42"))
+        XCTAssertNil(SmoothCalculator.evaluate("hello world"))
+    }
+
+    func testSearchRankingShortcutsAndCommands() {
+        let vsc = SmoothSearch.score(query: "vsc", name: "Visual Studio Code")
+        XCTAssertNotNil(vsc)
+        let exact = SmoothSearch.score(query: "safari", name: "Safari") ?? 0
+        let partial = SmoothSearch.score(query: "safari", name: "Safari Technology Preview") ?? 0
+        XCTAssertGreaterThan(exact, partial)
+
+        XCTAssertEqual(SmoothSearch.webShortcut(for: "yt lo fi")?.url, "https://www.youtube.com/results?search_query=lo%20fi")
+        XCTAssertEqual(SmoothSearch.webShortcut(for: "gh smooth")?.name, "GitHub")
+        XCTAssertEqual(SmoothSearch.detectURL(in: "github.com/IrfanNG/smooth"), "https://github.com/IrfanNG/smooth")
+        XCTAssertNil(SmoothSearch.detectURL(in: "notes.txt"))
+        XCTAssertEqual(SmoothSearch.parseCommand("timer 10"), .startTimer(minutes: 10, focus: false))
+        XCTAssertEqual(SmoothSearch.parseCommand("focus 25"), .startTimer(minutes: 25, focus: true))
+    }
 }

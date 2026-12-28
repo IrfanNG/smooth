@@ -2,15 +2,19 @@ import Carbon.HIToolbox
 import Foundation
 
 enum SmoothHotkeyID: UInt32 {
-    case homePill = 1
+    case launcher = 1
     case clipboard = 2
     case quickSettings = 3
+    case windowSwitcher = 4
+    case homePill = 5
 }
 
-/// Global keyboard shortcuts using Carbon `RegisterEventHotKey` (works without Accessibility permission):
-/// - Option + Space: Toggle Home Pill panel
-/// - Option + V: Toggle Clipboard Stash panel
-/// - Option + A: Toggle Quick Settings panel
+/// Global keyboard shortcuts using Carbon `RegisterEventHotKey`:
+/// - Option + Space: Launcher / Start & Search
+/// - Option + Tab: Live Window Switcher
+/// - Option + H: Home Panel
+/// - Option + V: Clipboard Stash
+/// - Option + A: Quick Settings
 final class HotkeyService {
     private var hotKeyRefs: [EventHotKeyRef?] = []
     private var handlerRef: EventHandlerRef?
@@ -19,7 +23,9 @@ final class HotkeyService {
     init(onTrigger: @escaping (SmoothHotkeyID) -> Void) {
         self.onTrigger = onTrigger
         installHandler()
-        register(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey), id: .homePill)
+        register(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey), id: .launcher)
+        register(keyCode: UInt32(kVK_Tab), modifiers: UInt32(optionKey), id: .windowSwitcher)
+        register(keyCode: UInt32(kVK_ANSI_H), modifiers: UInt32(optionKey), id: .homePill)
         register(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(optionKey), id: .clipboard)
         register(keyCode: UInt32(kVK_ANSI_A), modifiers: UInt32(optionKey), id: .quickSettings)
     }

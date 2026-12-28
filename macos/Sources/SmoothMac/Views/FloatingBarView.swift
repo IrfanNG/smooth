@@ -199,20 +199,25 @@ struct FloatingBarView: View {
             isHovered: hoveredIsland == .apps
         ) {
             HStack(spacing: 4) {
-                // Clipboard quick button (mirrors Start/Utility anchor on left of Apps island)
+                // Start / Launcher anchor on left of Apps island
                 Button {
-                    state.togglePanel(.clipboard)
+                    state.togglePanel(.launcher)
                 } label: {
                     Image(systemName: "square.grid.2x2.fill")
                         .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(state.activePanel == .clipboard ? pal.accent.swiftUI : pal.dim.swiftUI)
+                        .foregroundStyle(state.activePanel == .launcher ? pal.accent.swiftUI : pal.dim.swiftUI)
                         .frame(width: 28, height: 28)
                         .background(
-                            Circle().fill(state.activePanel == .clipboard ? pal.raised.swiftUI : Color.clear)
+                            Circle().fill(state.activePanel == .launcher ? pal.raised.swiftUI : Color.clear)
                         )
                 }
                 .buttonStyle(.plain)
-                .help("Clipboard Stash (⌥V)")
+                .help("Launcher & Search (⌥Space)")
+                .contextMenu {
+                    Button("Launcher & Search (⌥Space)") { state.togglePanel(.launcher) }
+                    Button("Window Switcher (⌥Tab)") { state.togglePanel(.windowSwitcher) }
+                    Button("Clipboard Stash (⌥V)") { state.togglePanel(.clipboard) }
+                }
 
                 ForEach(state.apps.apps.prefix(12)) { app in
                     AppIconButton(app: app, state: state)

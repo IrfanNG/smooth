@@ -114,7 +114,9 @@ public struct SmoothConfig: Codable, Equatable, Sendable {
 
     public var barEdge: BarEdge = .bottom
     public var hideMode: HideMode = .never
+    public var showBarOnAllScreens: Bool = true
     public var autoHideMacDock: Bool = false
+    public var searchEngine: SearchEngineChoice = .google
     public var enabledIslands: [IslandKind] = [.cpu, .memory, .status, .pill, .apps, .ai, .disk]
     public var pinnedBundleIDs: [String] = [
         "com.apple.finder",

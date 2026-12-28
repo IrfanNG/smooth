@@ -15,7 +15,7 @@ struct SettingsView: View {
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(pal.text.swiftUI)
                     Spacer()
-                    Text("v0.6.0-mac1")
+                    Text("v0.6.0-mac2")
                         .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(pal.dim.swiftUI)
                 }
@@ -48,6 +48,10 @@ struct SettingsView: View {
                         get: { state.config.barEdge },
                         set: { val in state.updateConfig { $0.barEdge = val } }
                     ))
+                    toggleRow("Show bar on every display", isOn: Binding(
+                        get: { state.config.showBarOnAllScreens },
+                        set: { val in state.updateConfig { $0.showBarOnAllScreens = val } }
+                    ))
                     toggleRow("Auto-hide macOS Dock while Smooth runs", isOn: Binding(
                         get: { state.config.autoHideMacDock },
                         set: { val in state.updateConfig { $0.autoHideMacDock = val } }
@@ -55,6 +59,10 @@ struct SettingsView: View {
                     toggleRow("24-hour clock", isOn: Binding(
                         get: { state.config.show24HourClock },
                         set: { val in state.updateConfig { $0.show24HourClock = val } }
+                    ))
+                    pickerRow("Web search", selection: Binding(
+                        get: { state.config.searchEngine },
+                        set: { val in state.updateConfig { $0.searchEngine = val } }
                     ))
                 }
 
@@ -108,7 +116,9 @@ struct SettingsView: View {
                 }
 
                 settingsGroup("Global Shortcuts") {
-                    shortcutRow("Home Panel", "⌥ Space")
+                    shortcutRow("Launcher & Search", "⌥ Space")
+                    shortcutRow("Window Switcher", "⌥ Tab")
+                    shortcutRow("Home Panel", "⌥ H")
                     shortcutRow("Clipboard Stash", "⌥ V")
                     shortcutRow("Quick Settings", "⌥ A")
                 }

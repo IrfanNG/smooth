@@ -2,13 +2,13 @@ import AppKit
 import SmoothCore
 import SwiftUI
 
-/// Non-activating borderless NSPanel used for the always-floating Smooth bar.
+/// Non-activating borderless NSPanel used for the always-floating Smooth bar (one per display).
 final class FloatingBarPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
 
-/// Interactive floating NSPanel used for Home, Clipboard, Quick Settings, AI Limits, and Settings.
+/// Interactive floating NSPanel used for Launcher, Window Switcher, Home, Clipboard, Quick Settings, AI Limits, and Settings.
 final class FloatingPopoverPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
@@ -17,7 +17,8 @@ final class FloatingPopoverPanel: NSPanel {
 @MainActor
 final class WindowManager: NSObject, NSWindowDelegate {
     private let state: SmoothAppState
-    private var barPanel: FloatingBarPanel?
+    private var barPanels: [FloatingBarPanel] = []
+    private var barsHidden: Bool = false
     private var popoverPanel: FloatingPopoverPanel?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
@@ -31,7 +32,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
             self?.syncPopover(panel)
         }
         state.onBarLayoutChanged = { [weak self] in
-            self?.repositionBar()
+            self?.rebuildAndPositionBars()
             if let active = self?.state.activePanel {
                 self?.repositionPopover(for: active)
             }
@@ -43,7 +44,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.repositionBar()
+                self?.rebuildAndPositionBars()
                 if let active = self?.state.activePanel {
                     self?.repositionPopover(for: active)
                 }
@@ -63,8 +64,43 @@ final class WindowManager: NSObject, NSWindowDelegate {
         }
     }
 
+    private func targetScreens() -> [NSScreen] {
+        if state.config.showBarOnAllScreens {
+            return NSScreen.screens.isEmpty ? [NSScreen.main].compactMap { $0 } : NSScreen.screens
+        }
+        return [NSScreen.main ?? NSScreen.screens.first].compactMap { $0 }
+    }
+
+    private func activeScreen() -> NSScreen? {
+        let mouse = NSEvent.mouseLocation
+        return NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main ?? NSScreen.screens.first
+    }
+
     func showBar() {
-        if barPanel == nil {
+        barsHidden = false
+        rebuildAndPositionBars()
+    }
+
+    func toggleBarVisibility() {
+        barsHidden.toggle()
+        if barsHidden {
+            for panel in barPanels { panel.orderOut(nil) }
+            state.closePanel()
+        } else {
+            rebuildAndPositionBars()
+        }
+    }
+
+    func rebuildAndPositionBars() {
+        let screens = targetScreens()
+
+        // Adjust panel count to match connected target screens
+        while barPanels.count > screens.count {
+            let extra = barPanels.removeLast()
+            extra.orderOut(nil)
+            extra.close()
+        }
+        while barPanels.count < screens.count {
             let panel = FloatingBarPanel(
                 contentRect: NSRect(x: 0, y: 0, width: 1200, height: 68),
                 styleMask: [.borderless, .nonactivatingPanel],
@@ -82,47 +118,30 @@ final class WindowManager: NSObject, NSWindowDelegate {
             let hosting = NSHostingView(rootView: FloatingBarView(state: state))
             hosting.autoresizingMask = [.width, .height]
             panel.contentView = hosting
-            barPanel = panel
+            barPanels.append(panel)
         }
 
-        repositionBar()
-        barPanel?.orderFrontRegardless()
-    }
+        for (panel, screen) in zip(barPanels, screens) {
+            let frame = screen.frame
+            let visible = screen.visibleFrame
+            let barHeight: CGFloat = 68
+            let barWidth = min(frame.width - 24, 1440)
+            let x = frame.midX - barWidth / 2
+            let y: CGFloat
 
-    func toggleBarVisibility() {
-        guard let bar = barPanel else {
-            showBar()
-            return
+            switch state.config.barEdge {
+            case .bottom:
+                let bottomInset = max(visible.minY - frame.minY, 4)
+                y = frame.minY + bottomInset + 2
+            case .top:
+                y = visible.maxY - barHeight - 4
+            }
+
+            panel.setFrame(NSRect(x: x, y: y, width: barWidth, height: barHeight), display: true)
+            if !barsHidden {
+                panel.orderFrontRegardless()
+            }
         }
-        if bar.isVisible {
-            bar.orderOut(nil)
-            state.closePanel()
-        } else {
-            repositionBar()
-            bar.orderFrontRegardless()
-        }
-    }
-
-    func repositionBar() {
-        guard let screen = NSScreen.main, let bar = barPanel else { return }
-        let frame = screen.frame
-        let visible = screen.visibleFrame
-        let barHeight: CGFloat = 68
-        let barWidth = min(frame.width - 24, 1440)
-        let x = frame.midX - barWidth / 2
-        let y: CGFloat
-
-        switch state.config.barEdge {
-        case .bottom:
-            // Sit cleanly above macOS Dock when Dock is visible, or near bottom edge when Dock is hidden
-            let bottomInset = max(visible.minY - frame.minY, 4)
-            y = frame.minY + bottomInset + 2
-        case .top:
-            // Sit right beneath macOS menu bar
-            y = visible.maxY - barHeight - 4
-        }
-
-        bar.setFrame(NSRect(x: x, y: y, width: barWidth, height: barHeight), display: true)
     }
 
     // MARK: - Floating Popover Panel
@@ -166,30 +185,43 @@ final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     private func repositionPopover(for active: ActivePanel) {
-        guard let screen = NSScreen.main, let pop = popoverPanel else { return }
+        guard let screen = activeScreen(), let pop = popoverPanel else { return }
         let size = preferredSize(for: active)
-        let barFrame = barPanel?.frame ?? NSRect(x: screen.frame.midX - 400, y: screen.visibleFrame.minY + 8, width: 800, height: 64)
-        let x = min(max(screen.frame.midX - size.width / 2, screen.visibleFrame.minX + 12), screen.visibleFrame.maxX - size.width - 12)
+        let x = min(
+            max(screen.frame.midX - size.width / 2, screen.visibleFrame.minX + 12),
+            screen.visibleFrame.maxX - size.width - 12
+        )
+
         let y: CGFloat
-        switch state.config.barEdge {
-        case .bottom:
-            y = min(barFrame.maxY + 8, screen.visibleFrame.maxY - size.height - 12)
-        case .top:
-            y = max(barFrame.minY - size.height - 8, screen.visibleFrame.minY + 12)
+        if active == .windowSwitcher {
+            // Alt+Tab style centered vertically on active display
+            y = screen.visibleFrame.midY - size.height / 2
+        } else {
+            let matchingBar = barPanels.first(where: { screen.frame.contains(NSPoint(x: $0.frame.midX, y: $0.frame.midY)) })
+            let barFrame = matchingBar?.frame ?? NSRect(x: screen.frame.midX - 400, y: screen.visibleFrame.minY + 8, width: 800, height: 64)
+            switch state.config.barEdge {
+            case .bottom:
+                y = min(barFrame.maxY + 8, screen.visibleFrame.maxY - size.height - 12)
+            case .top:
+                y = max(barFrame.minY - size.height - 8, screen.visibleFrame.minY + 12)
+            }
         }
+
         pop.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true, animate: false)
     }
 
     private func preferredSize(for active: ActivePanel) -> NSSize {
         switch active {
         case .home: return NSSize(width: 430, height: 590)
+        case .launcher: return NSSize(width: 740, height: 530)
+        case .windowSwitcher: return NSSize(width: 860, height: 470)
         case .clipboard: return NSSize(width: 680, height: 470)
         case .quickSettings: return NSSize(width: 360, height: 465)
         case .aiLimits: return NSSize(width: 420, height: 420)
         case .cpu, .memory: return NSSize(width: 350, height: 260)
         case .disk: return NSSize(width: 350, height: 230)
         case .weather: return NSSize(width: 380, height: 350)
-        case .settings: return NSSize(width: 520, height: 520)
+        case .settings: return NSSize(width: 520, height: 540)
         }
     }
 
@@ -237,6 +269,10 @@ struct PopoverRouterView: View {
                 switch panel {
                 case .home:
                     HomePanelView(state: state)
+                case .launcher:
+                    LauncherView(state: state)
+                case .windowSwitcher:
+                    WindowSwitcherView(state: state)
                 case .clipboard:
                     ClipboardPanelView(state: state)
                 case .quickSettings:

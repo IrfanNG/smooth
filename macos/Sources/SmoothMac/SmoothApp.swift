@@ -7,7 +7,7 @@ struct SmoothMacEntry {
     static func main() {
         let args = CommandLine.arguments
         if args.contains("--version") {
-            print("Smooth 0.6.0-mac1")
+            print("Smooth 0.6.0-mac2")
             return
         }
         if args.contains("--restore-dock") {
@@ -49,6 +49,10 @@ final class SmoothAppDelegate: NSObject, NSApplicationDelegate {
         hotkeyService = HotkeyService { [weak self] hk in
             Task { @MainActor in
                 switch hk {
+                case .launcher:
+                    self?.state.togglePanel(.launcher)
+                case .windowSwitcher:
+                    self?.state.togglePanel(.windowSwitcher)
                 case .homePill:
                     self?.state.togglePanel(.home)
                 case .clipboard:
@@ -71,7 +75,9 @@ final class SmoothAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "Toggle Home Panel (⌥Space)", action: #selector(openHome), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Launcher & Search (⌥Space)", action: #selector(openLauncher), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Window Switcher (⌥Tab)", action: #selector(openSwitcher), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Home Panel (⌥H)", action: #selector(openHome), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Clipboard Stash (⌥V)", action: #selector(openClipboard), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Quick Settings (⌥A)", action: #selector(openQuickSettings), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "AI Plan Limits", action: #selector(openAILimits), keyEquivalent: ""))
@@ -89,6 +95,8 @@ final class SmoothAppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
     }
 
+    @objc private func openLauncher() { state.togglePanel(.launcher) }
+    @objc private func openSwitcher() { state.togglePanel(.windowSwitcher) }
     @objc private func openHome() { state.togglePanel(.home) }
     @objc private func openClipboard() { state.togglePanel(.clipboard) }
     @objc private func openQuickSettings() { state.togglePanel(.quickSettings) }
