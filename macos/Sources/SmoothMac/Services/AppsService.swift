@@ -27,7 +27,7 @@ final class AppsService: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var pinnedBundleIDs: [String] = []
 
-    private static var dockBackupURL: URL {
+    nonisolated private static var dockBackupURL: URL {
         SmoothConfig.appSupportDirectory.appendingPathComponent("dock-state.json")
     }
 
@@ -174,60 +174,75 @@ final class AppsService: ObservableObject {
         }
     }
 
-    // MARK: - Safe macOS Dock Auto-Hide (Always Restorable!)
+    // MARK: - Safe macOS Dock Replacement / Auto-Hide (Always Restorable!)
 
     struct DockBackup: Codable {
         let wasAutoHidden: Bool
+        let previousDelay: String?
     }
 
-    static func setDockAutoHideEnabled(_ hide: Bool) {
+    nonisolated static func setDockAutoHideEnabled(_ hide: Bool) {
         if hide {
             if !FileManager.default.fileExists(atPath: dockBackupURL.path) {
-                let current = readCurrentDockAutoHide()
+                let currentAutoHide = readDefaultsValue(key: "autohide")
+                let wasHidden = (currentAutoHide == "1" || currentAutoHide?.lowercased() == "true")
+                let prevDelay = readDefaultsValue(key: "autohide-delay")
                 let dir = SmoothConfig.appSupportDirectory
                 try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                if let data = try? JSONEncoder().encode(DockBackup(wasAutoHidden: current)) {
+                if let data = try? JSONEncoder().encode(DockBackup(wasAutoHidden: wasHidden, previousDelay: prevDelay)) {
                     try? data.write(to: dockBackupURL, options: .atomic)
                 }
             }
-            applyDockAutoHide(true)
+            applyDockState(autoHide: true, delay: "1000")
         } else {
             restoreDockIfNeeded()
         }
     }
 
-    static func restoreDockIfNeeded() {
+    nonisolated static func restoreDockIfNeeded() {
         guard let data = try? Data(contentsOf: dockBackupURL),
               let backup = try? JSONDecoder().decode(DockBackup.self, from: data)
         else { return }
-        applyDockAutoHide(backup.wasAutoHidden)
+        applyDockState(autoHide: backup.wasAutoHidden, delay: backup.previousDelay)
         try? FileManager.default.removeItem(at: dockBackupURL)
     }
 
-    private static func readCurrentDockAutoHide() -> Bool {
+    nonisolated private static func readDefaultsValue(key: String) -> String? {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
-        proc.arguments = ["read", "com.apple.dock", "autohide"]
+        proc.arguments = ["read", "com.apple.dock", key]
         let pipe = Pipe()
         proc.standardOutput = pipe
         proc.standardError = Pipe()
         try? proc.run()
         proc.waitUntilExit()
+        guard proc.terminationStatus == 0 else { return nil }
         let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "0"
-        return out == "1" || out.lowercased() == "true"
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (out?.isEmpty == false) ? out : nil
     }
 
-    private static func applyDockAutoHide(_ hidden: Bool) {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
-        proc.arguments = ["write", "com.apple.dock", "autohide", "-bool", hidden ? "true" : "false"]
-        try? proc.run()
-        proc.waitUntilExit()
+    nonisolated private static func applyDockState(autoHide: Bool, delay: String?) {
+        runDefaults(["write", "com.apple.dock", "autohide", "-bool", autoHide ? "true" : "false"])
+        if let delay {
+            runDefaults(["write", "com.apple.dock", "autohide-delay", "-float", delay])
+        } else {
+            runDefaults(["delete", "com.apple.dock", "autohide-delay"])
+        }
 
         let kill = Process()
         kill.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
         kill.arguments = ["Dock"]
         try? kill.run()
+    }
+
+    nonisolated private static func runDefaults(_ args: [String]) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+        proc.arguments = args
+        proc.standardOutput = Pipe()
+        proc.standardError = Pipe()
+        try? proc.run()
+        proc.waitUntilExit()
     }
 }

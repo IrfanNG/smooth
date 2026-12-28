@@ -89,10 +89,12 @@ final class RexTerminalService: ObservableObject {
             let cliPath = Self.findRexBinary()
             var merged: [RexAgentBlock] = []
 
-            // 1. Read official `rex ls --json` when Rex is running
-            if rexRunning, let bin = cliPath, let output = Self.runRex(bin, args: ["ls", "--json"]) {
+        // 1. Read official `rex ls --json` ONLY from a verified standalone CLI binary (never .app/Contents/MacOS GUI binary!)
+        if rexRunning, let bin = cliPath, Self.cliVerified {
+            if let output = Self.runRex(bin, args: ["ls", "--json"]) {
                 merged.append(contentsOf: RexParser.parseRexLsJSON(output))
             }
+        }
 
             // 2. Also read instant Lua hook snapshot if fresh (< 10 minutes old)
             let hookURL = Self.hookFileURL
@@ -168,6 +170,13 @@ final class RexTerminalService: ObservableObject {
         }
     }
 
+    nonisolated private static let cliVerified: Bool = {
+        guard let bin = findRexBinary() else { return false }
+        // Only allow true CLI binaries outside .app/Contents/MacOS/ so we NEVER launch a GUI Rex window!
+        if bin.contains(".app/Contents/MacOS/") { return false }
+        return true
+    }()
+
     nonisolated private static func findRexBinary() -> String? {
         let fm = FileManager.default
         var candidates: [String] = []
@@ -176,13 +185,19 @@ final class RexTerminalService: ObservableObject {
         }
         let home = fm.homeDirectoryForCurrentUser.path
         candidates.append(contentsOf: [
+            "/Applications/Rex.app/Contents/Resources/bin/rex",
             "/opt/homebrew/bin/rex",
             "/usr/local/bin/rex",
-            "\(home)/.local/bin/rex",
-            "/Applications/Rex.app/Contents/MacOS/rex",
-            "/Applications/Rex.app/Contents/Resources/bin/rex"
+            "\(home)/.local/bin/rex"
         ])
-        return candidates.first { fm.isExecutableFile(atPath: $0) }
+        for path in candidates {
+            guard fm.isExecutableFile(atPath: path) else { continue }
+            let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            // Safety guard: never invoke a macOS .app main GUI executable as a CLI!
+            if resolved.contains(".app/Contents/MacOS/") { continue }
+            return path
+        }
+        return nil
     }
 
     nonisolated private static func runRex(_ binary: String, args: [String]) -> String? {

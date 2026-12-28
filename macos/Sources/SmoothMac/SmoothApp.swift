@@ -27,8 +27,9 @@ struct SmoothMacEntry {
             return
         }
 
+        let tryMode = args.contains("--try")
         let app = NSApplication.shared
-        let delegate = SmoothAppDelegate()
+        let delegate = SmoothAppDelegate(tryMode: tryMode)
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
         app.run()
@@ -37,17 +38,36 @@ struct SmoothMacEntry {
 
 @MainActor
 final class SmoothAppDelegate: NSObject, NSApplicationDelegate {
+    private let tryMode: Bool
     private var state: SmoothAppState!
     private var windowManager: WindowManager!
     private var hotkeyService: HotkeyService!
     private var statusItem: NSStatusItem?
 
+    init(tryMode: Bool = false) {
+        self.tryMode = tryMode
+        super.init()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         state = SmoothAppState()
         windowManager = WindowManager(state: state)
 
-        if state.config.autoHideMacDock {
+        // Restore Dock cleanly even on SIGTERM / SIGINT
+        signal(SIGTERM) { _ in
+            AppsService.restoreDockIfNeeded()
+            exit(0)
+        }
+        signal(SIGINT) { _ in
+            AppsService.restoreDockIfNeeded()
+            exit(0)
+        }
+
+        if !tryMode && state.config.autoHideMacDock {
             AppsService.setDockAutoHideEnabled(true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                self?.windowManager.rebuildAndPositionBars()
+            }
         }
 
         setupMenuBarItem()

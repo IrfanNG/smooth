@@ -201,6 +201,9 @@ final class SmoothAppState: ObservableObject {
         }
         if oldDock != config.autoHideMacDock {
             AppsService.setDockAutoHideEnabled(config.autoHideMacDock)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                self?.onBarLayoutChanged?()
+            }
         }
         if oldEdge != config.barEdge || oldMultiScreen != config.showBarOnAllScreens || oldHide != config.hideMode {
             onBarLayoutChanged?()
