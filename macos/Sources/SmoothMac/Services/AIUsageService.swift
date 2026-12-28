@@ -39,7 +39,7 @@ final class AIUsageService: ObservableObject {
         }
     }
 
-    private static func scanAll(config: AIConfig) async -> [AIPlan] {
+    nonisolated private static func scanAll(config: AIConfig) async -> [AIPlan] {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser
         let now = Int64(Date().timeIntervalSince1970)
@@ -128,7 +128,7 @@ final class AIUsageService: ObservableObject {
         return merged
     }
 
-    private static func scanCodexSessions(in dir: URL) -> AIPlan? {
+    nonisolated private static func scanCodexSessions(in dir: URL) -> AIPlan? {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(
             at: dir,
@@ -153,7 +153,7 @@ final class AIUsageService: ObservableObject {
         return nil
     }
 
-    private static func fileMTime(_ url: URL) -> Int64? {
+    nonisolated private static func fileMTime(_ url: URL) -> Int64? {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
               let date = attrs[.modificationDate] as? Date
         else { return nil }

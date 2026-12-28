@@ -16,6 +16,7 @@ public struct SmoothColor: Equatable, Codable, Sendable {
 
     public static let white = SmoothColor(r: 1, g: 1, b: 1, a: 1)
     public static let black = SmoothColor(r: 0, g: 0, b: 0, a: 1)
+    public static let defaultAccent = SmoothColor(hex: 0x8b7cf6)
 
     public init(r: Double, g: Double, b: Double, a: Double = 1.0) {
         self.r = r

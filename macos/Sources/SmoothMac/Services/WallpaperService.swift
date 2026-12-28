@@ -33,10 +33,8 @@ final class WallpaperService: ObservableObject {
         else { return }
 
         Task.detached(priority: .utility) {
-            guard let img = NSImage(contentsOf: url) else { return }
-            let accent = Self.extractAccent(from: img)
+            let accent = Self.extractAccent(from: url)
             await MainActor.run { [weak self] in
-                self?.wallpaperImage = img
                 if let accent {
                     self?.extractedAccent = accent
                 }
@@ -44,7 +42,8 @@ final class WallpaperService: ObservableObject {
         }
     }
 
-    private static func extractAccent(from image: NSImage) -> SmoothColor? {
+    nonisolated private static func extractAccent(from url: URL) -> SmoothColor? {
+        guard let image = NSImage(contentsOf: url) else { return nil }
         let width = 64
         let height = 64
         var rgba = [UInt8](repeating: 0, count: width * height * 4)

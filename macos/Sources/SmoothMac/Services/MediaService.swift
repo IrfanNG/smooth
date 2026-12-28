@@ -73,7 +73,7 @@ final class MediaService: ObservableObject {
         }
     }
 
-    private static func querySpotify() -> NowPlayingInfo? {
+    nonisolated private static func querySpotify() -> NowPlayingInfo? {
         let src = """
         tell application "Spotify"
             if player state is stopped then return ""
@@ -88,7 +88,7 @@ final class MediaService: ObservableObject {
         return parseResult(run(src), appName: "Spotify")
     }
 
-    private static func queryAppleMusic() -> NowPlayingInfo? {
+    nonisolated private static func queryAppleMusic() -> NowPlayingInfo? {
         let src = """
         tell application "Music"
             if player state is stopped then return ""
@@ -103,13 +103,13 @@ final class MediaService: ObservableObject {
         return parseResult(run(src), appName: "Music")
     }
 
-    private static func run(_ source: String) -> String? {
+    nonisolated private static func run(_ source: String) -> String? {
         var err: NSDictionary?
         guard let script = NSAppleScript(source: source) else { return nil }
         return script.executeAndReturnError(&err).stringValue
     }
 
-    private static func parseResult(_ raw: String?, appName: String) -> NowPlayingInfo? {
+    nonisolated private static func parseResult(_ raw: String?, appName: String) -> NowPlayingInfo? {
         guard let raw, !raw.isEmpty else { return nil }
         let parts = raw.components(separatedBy: "|||")
         guard parts.count >= 5 else { return nil }
