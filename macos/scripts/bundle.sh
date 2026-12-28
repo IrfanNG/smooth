@@ -11,9 +11,14 @@ DMG_PATH="$DIST_DIR/Smooth-macOS.dmg"
 cd "$ROOT_DIR"
 
 echo "Building $APP_NAME ($BUILD_CONFIG)..."
-swift build -c "$BUILD_CONFIG"
+ARCH_ARGS=()
+if [[ "${UNIVERSAL:-0}" == "1" ]]; then
+  ARCH_ARGS=(--arch arm64 --arch x86_64)
+fi
 
-BIN_DIR="$(swift build -c "$BUILD_CONFIG" --show-bin-path)"
+swift build -c "$BUILD_CONFIG" "${ARCH_ARGS[@]}"
+
+BIN_DIR="$(swift build -c "$BUILD_CONFIG" "${ARCH_ARGS[@]}" --show-bin-path)"
 BIN_PATH="$BIN_DIR/$APP_NAME"
 
 if [[ ! -f "$BIN_PATH" ]]; then

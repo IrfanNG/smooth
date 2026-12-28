@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build-macos:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -32,17 +32,20 @@ jobs:
         working-directory: macos
         run: swift test
 
-      - name: Build release Smooth.app and DMG
+      - name: Build universal release Smooth.app and DMG (Apple Silicon + Intel)
         working-directory: macos
+        env:
+          UNIVERSAL: "1"
         run: |
           chmod +x scripts/bundle.sh
           ./scripts/bundle.sh release
+          file ./dist/Smooth.app/Contents/MacOS/Smooth
           ./dist/Smooth.app/Contents/MacOS/Smooth --version
 
       - name: Upload Smooth-macOS.dmg artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Smooth-macOS-arm64
+          name: Smooth-macOS-universal
           path: |
             macos/dist/Smooth-macOS.dmg
             macos/dist/Smooth.app
