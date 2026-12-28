@@ -7,8 +7,8 @@ final class UpdateService: ObservableObject {
     @Published var lastChecked: Date? = nil
     @Published var isChecking: Bool = false
 
-    static let currentVersion = "0.6.0-mac3"
-    private static let latestAPI = "https://api.github.com/repos/IrfanNG/smooth/releases/latest"
+    nonisolated static let currentVersion = "0.6.0-mac3"
+    nonisolated private static let latestAPI = "https://api.github.com/repos/IrfanNG/smooth/releases/latest"
 
     private var enabled: Bool
     private var timer: Timer?
@@ -57,11 +57,12 @@ final class UpdateService: ObservableObject {
                 }
             }
 
+            let release = found
             await MainActor.run { [weak self] in
                 self?.isChecking = false
                 self?.lastChecked = Date()
-                if let found {
-                    self?.availableRelease = found
+                if let release {
+                    self?.availableRelease = release
                 }
             }
         }

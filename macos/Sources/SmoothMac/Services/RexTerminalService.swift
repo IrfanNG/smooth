@@ -15,7 +15,7 @@ final class RexTerminalService: ObservableObject {
     private var timer: Timer?
     private var alertDismissTask: Task<Void, Never>?
 
-    static var hookFileURL: URL {
+    nonisolated static var hookFileURL: URL {
         SmoothConfig.appSupportDirectory.appendingPathComponent("rex-agents.json")
     }
 
@@ -110,12 +110,13 @@ final class RexTerminalService: ObservableObject {
                 }
             }
 
+            let snapshot = merged
             let available = cliPath != nil || rexRunning || FileManager.default.fileExists(atPath: "/Applications/Rex.app")
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.isRexAvailable = available
-                let alerts = RexParser.diffAlerts(previous: self.blocks, current: merged, mode: currentMode)
-                self.blocks = merged
+                let alerts = RexParser.diffAlerts(previous: self.blocks, current: snapshot, mode: currentMode)
+                self.blocks = snapshot
                 if let latest = alerts.last {
                     self.showAlert(latest)
                 }
