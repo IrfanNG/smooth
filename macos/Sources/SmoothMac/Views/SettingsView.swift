@@ -60,6 +60,10 @@ struct SettingsView: View {
                         get: { state.config.autoHideMacDock },
                         set: { val in state.updateConfig { $0.autoHideMacDock = val } }
                     ))
+                    toggleRow("Show Wi-Fi, battery & clock on bar", isOn: Binding(
+                        get: { state.config.showRedundantMenuBarStats },
+                        set: { val in state.updateConfig { $0.showRedundantMenuBarStats = val } }
+                    ))
                     toggleRow("24-hour clock", isOn: Binding(
                         get: { state.config.show24HourClock },
                         set: { val in state.updateConfig { $0.show24HourClock = val } }

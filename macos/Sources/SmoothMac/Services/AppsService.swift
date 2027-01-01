@@ -179,21 +179,30 @@ final class AppsService: ObservableObject {
     struct DockBackup: Codable {
         let wasAutoHidden: Bool
         let previousDelay: String?
+        let previousOrientation: String?
     }
 
-    nonisolated static func setDockAutoHideEnabled(_ hide: Bool) {
+    nonisolated static func setDockAutoHideEnabled(_ hide: Bool, barEdge: BarEdge = .bottom) {
         if hide {
             if !FileManager.default.fileExists(atPath: dockBackupURL.path) {
                 let currentAutoHide = readDefaultsValue(key: "autohide")
                 let wasHidden = (currentAutoHide == "1" || currentAutoHide?.lowercased() == "true")
                 let prevDelay = readDefaultsValue(key: "autohide-delay")
+                let prevOrientation = readDefaultsValue(key: "orientation")
                 let dir = SmoothConfig.appSupportDirectory
                 try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                if let data = try? JSONEncoder().encode(DockBackup(wasAutoHidden: wasHidden, previousDelay: prevDelay)) {
+                let backup = DockBackup(
+                    wasAutoHidden: wasHidden,
+                    previousDelay: prevDelay,
+                    previousOrientation: prevOrientation
+                )
+                if let data = try? JSONEncoder().encode(backup) {
                     try? data.write(to: dockBackupURL, options: .atomic)
                 }
             }
-            applyDockState(autoHide: true, delay: "1000")
+            // Move hidden Dock off the bottom edge so it never peeks behind Smooth in Mission Control
+            let hiddenSide = (barEdge == .bottom) ? "left" : "bottom"
+            applyDockState(autoHide: true, delay: "1000", orientation: hiddenSide)
         } else {
             restoreDockIfNeeded()
         }
@@ -203,7 +212,11 @@ final class AppsService: ObservableObject {
         guard let data = try? Data(contentsOf: dockBackupURL),
               let backup = try? JSONDecoder().decode(DockBackup.self, from: data)
         else { return }
-        applyDockState(autoHide: backup.wasAutoHidden, delay: backup.previousDelay)
+        applyDockState(
+            autoHide: backup.wasAutoHidden,
+            delay: backup.previousDelay,
+            orientation: backup.previousOrientation
+        )
         try? FileManager.default.removeItem(at: dockBackupURL)
     }
 
@@ -222,12 +235,17 @@ final class AppsService: ObservableObject {
         return (out?.isEmpty == false) ? out : nil
     }
 
-    nonisolated private static func applyDockState(autoHide: Bool, delay: String?) {
+    nonisolated private static func applyDockState(autoHide: Bool, delay: String?, orientation: String?) {
         runDefaults(["write", "com.apple.dock", "autohide", "-bool", autoHide ? "true" : "false"])
         if let delay {
             runDefaults(["write", "com.apple.dock", "autohide-delay", "-float", delay])
         } else {
             runDefaults(["delete", "com.apple.dock", "autohide-delay"])
+        }
+        if let orientation {
+            runDefaults(["write", "com.apple.dock", "orientation", "-string", orientation])
+        } else {
+            runDefaults(["delete", "com.apple.dock", "orientation"])
         }
 
         let kill = Process()

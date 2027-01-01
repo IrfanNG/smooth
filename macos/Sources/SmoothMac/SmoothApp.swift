@@ -64,7 +64,7 @@ final class SmoothAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if !tryMode && state.config.autoHideMacDock {
-            AppsService.setDockAutoHideEnabled(true)
+            AppsService.setDockAutoHideEnabled(true, barEdge: state.config.barEdge)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
                 self?.windowManager.rebuildAndPositionBars()
             }

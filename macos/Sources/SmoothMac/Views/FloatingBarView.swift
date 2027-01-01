@@ -153,40 +153,48 @@ struct FloatingBarView: View {
                     state.togglePanel(.quickSettings)
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: state.audio.wifiConnected ? "wifi" : "wifi.slash")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(state.audio.wifiConnected ? pal.text.swiftUI : pal.faint.swiftUI)
+                        if state.config.showRedundantMenuBarStats {
+                            Image(systemName: state.audio.wifiConnected ? "wifi" : "wifi.slash")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(state.audio.wifiConnected ? pal.text.swiftUI : pal.faint.swiftUI)
 
-                        Image(systemName: state.audio.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(pal.text.swiftUI)
+                            Image(systemName: state.audio.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(pal.text.swiftUI)
 
-                        if state.monitor.stats.battery.hasBattery {
-                            HStack(spacing: 3) {
-                                Image(systemName: batteryIconName)
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(batteryColor)
-                                Text("\(state.monitor.stats.battery.percentage)%")
-                                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                            if state.monitor.stats.battery.hasBattery {
+                                HStack(spacing: 3) {
+                                    Image(systemName: batteryIconName)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(batteryColor)
+                                    Text("\(state.monitor.stats.battery.percentage)%")
+                                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                                        .foregroundStyle(pal.dim.swiftUI)
+                                        .monospacedDigit()
+                                }
+                            }
+
+                            HStack(spacing: 5) {
+                                Text(formattedDate)
+                                    .font(.system(size: 12, weight: .regular))
                                     .foregroundStyle(pal.dim.swiftUI)
+                                Text(formattedTime)
+                                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(pal.text.swiftUI)
                                     .monospacedDigit()
                             }
-                        }
-
-                        HStack(spacing: 5) {
-                            Text(formattedDate)
-                                .font(.system(size: 12, weight: .regular))
-                                .foregroundStyle(pal.dim.swiftUI)
-                            Text(formattedTime)
-                                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                                .foregroundStyle(pal.text.swiftUI)
-                                .monospacedDigit()
+                        } else {
+                            // Clean MacBook mode: skip redundant top-Menu-Bar stats, keep Quick Settings trigger
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(state.activePanel == .quickSettings ? pal.accent.swiftUI : pal.dim.swiftUI)
                         }
                     }
                     .frame(height: 40)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help("Quick Settings (⌥A)")
             }
             .padding(.horizontal, 13)
             .frame(height: 40)

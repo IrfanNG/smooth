@@ -47,7 +47,7 @@ public enum IslandKind: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     public var isFixed: Bool {
-        self == .pill || self == .apps || self == .status
+        self == .pill || self == .apps
     }
 }
 
@@ -93,6 +93,20 @@ public struct AIConfig: Codable, Equatable, Sendable {
 
     public init() {}
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AIConfig()
+        antigravity = try c.decodeIfPresent(Bool.self, forKey: .antigravity) ?? d.antigravity
+        claude = try c.decodeIfPresent(Bool.self, forKey: .claude) ?? d.claude
+        codex = try c.decodeIfPresent(Bool.self, forKey: .codex) ?? d.codex
+        rexAgents = try c.decodeIfPresent(RexAgentsMode.self, forKey: .rexAgents) ?? d.rexAgents
+        number = try c.decodeIfPresent(AINumberChoice.self, forKey: .number) ?? d.number
+        count = try c.decodeIfPresent(AICountMode.self, forKey: .count) ?? d.count
+        detail = try c.decodeIfPresent(AIDetailMode.self, forKey: .detail) ?? d.detail
+        sources = try c.decodeIfPresent([String].self, forKey: .sources) ?? d.sources
+        accounts = try c.decodeIfPresent([String: AISeat].self, forKey: .accounts) ?? d.accounts
+    }
+
     public func shownRatio(usedFraction: Double) -> Double {
         let clamped = min(max(usedFraction, 0.0), 1.0)
         return count == .left ? (1.0 - clamped) : clamped
@@ -133,6 +147,8 @@ public struct SmoothConfig: Codable, Equatable, Sendable {
         "com.apple.systempreferences"
     ]
     public var show24HourClock: Bool = true
+    /// Off by default on macOS because the top Menu Bar already shows Wi-Fi, battery, date & time.
+    public var showRedundantMenuBarStats: Bool = false
     public var clipboardHistoryEnabled: Bool = true
     public var detectScreenshots: Bool = true
     public var checkForUpdates: Bool = true
@@ -141,6 +157,33 @@ public struct SmoothConfig: Codable, Equatable, Sendable {
     public var weather: WeatherConfig = WeatherConfig()
 
     public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = SmoothConfig()
+        userName = try c.decodeIfPresent(String.self, forKey: .userName) ?? d.userName
+        theme = try c.decodeIfPresent(ThemeMode.self, forKey: .theme) ?? d.theme
+        glass = try c.decodeIfPresent(GlassStyle.self, forKey: .glass) ?? d.glass
+        glassStrength = try c.decodeIfPresent(Double.self, forKey: .glassStrength) ?? d.glassStrength
+        followWallpaperAccent = try c.decodeIfPresent(Bool.self, forKey: .followWallpaperAccent) ?? d.followWallpaperAccent
+        customAccentHex = try c.decodeIfPresent(String.self, forKey: .customAccentHex) ?? d.customAccentHex
+        motionStyle = try c.decodeIfPresent(MotionStyle.self, forKey: .motionStyle) ?? d.motionStyle
+        motionSpeed = try c.decodeIfPresent(MotionSpeed.self, forKey: .motionSpeed) ?? d.motionSpeed
+        barEdge = try c.decodeIfPresent(BarEdge.self, forKey: .barEdge) ?? d.barEdge
+        hideMode = try c.decodeIfPresent(HideMode.self, forKey: .hideMode) ?? d.hideMode
+        showBarOnAllScreens = try c.decodeIfPresent(Bool.self, forKey: .showBarOnAllScreens) ?? d.showBarOnAllScreens
+        autoHideMacDock = try c.decodeIfPresent(Bool.self, forKey: .autoHideMacDock) ?? d.autoHideMacDock
+        searchEngine = try c.decodeIfPresent(SearchEngineChoice.self, forKey: .searchEngine) ?? d.searchEngine
+        enabledIslands = try c.decodeIfPresent([IslandKind].self, forKey: .enabledIslands) ?? d.enabledIslands
+        pinnedBundleIDs = try c.decodeIfPresent([String].self, forKey: .pinnedBundleIDs) ?? d.pinnedBundleIDs
+        show24HourClock = try c.decodeIfPresent(Bool.self, forKey: .show24HourClock) ?? d.show24HourClock
+        showRedundantMenuBarStats = try c.decodeIfPresent(Bool.self, forKey: .showRedundantMenuBarStats) ?? d.showRedundantMenuBarStats
+        clipboardHistoryEnabled = try c.decodeIfPresent(Bool.self, forKey: .clipboardHistoryEnabled) ?? d.clipboardHistoryEnabled
+        detectScreenshots = try c.decodeIfPresent(Bool.self, forKey: .detectScreenshots) ?? d.detectScreenshots
+        checkForUpdates = try c.decodeIfPresent(Bool.self, forKey: .checkForUpdates) ?? d.checkForUpdates
+        ai = try c.decodeIfPresent(AIConfig.self, forKey: .ai) ?? d.ai
+        weather = try c.decodeIfPresent(WeatherConfig.self, forKey: .weather) ?? d.weather
+    }
 
     public static var appSupportDirectory: URL {
         if let custom = ProcessInfo.processInfo.environment["SMOOTH_HOME"], !custom.isEmpty {

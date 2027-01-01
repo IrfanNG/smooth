@@ -227,8 +227,8 @@ final class SmoothAppState: ObservableObject {
         if oldUpdates != config.checkForUpdates {
             updater.updateEnabled(config.checkForUpdates)
         }
-        if oldDock != config.autoHideMacDock {
-            AppsService.setDockAutoHideEnabled(config.autoHideMacDock)
+        if oldDock != config.autoHideMacDock || (config.autoHideMacDock && oldEdge != config.barEdge) {
+            AppsService.setDockAutoHideEnabled(config.autoHideMacDock, barEdge: config.barEdge)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
                 self?.onBarLayoutChanged?()
             }
