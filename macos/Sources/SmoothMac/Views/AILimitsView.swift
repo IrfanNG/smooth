@@ -76,7 +76,7 @@ struct AILimitsView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(pal.dim.swiftUI)
             VStack(alignment: .leading, spacing: 4) {
-                sourceBullet("Antigravity (Google AI Pro)", "~/.gemini/antigravity* · Smooth/antigravity.json")
+                sourceBullet("Antigravity (Google AI Pro)", "Smooth/antigravity.json (via Sync below)")
                 sourceBullet("Claude Desktop", "~/Library/Application Support/Claude/plan-usage-history.json")
                 sourceBullet("Claude Code", "~/Library/Application Support/Smooth/claude.json")
                 sourceBullet("Codex CLI", "~/.codex/sessions/*.jsonl")

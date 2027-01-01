@@ -186,14 +186,13 @@ final class AIUsageService: ObservableObject {
     }
 
     nonisolated private static func scanAntigravity(home: URL, now: Int64) -> AIPlan? {
-        let fm = FileManager.default
         let explicitCandidates = [
             SmoothConfig.appSupportDirectory.appendingPathComponent("antigravity.json"),
             home.appendingPathComponent(".gemini/antigravity/quota.json"),
             home.appendingPathComponent(".gemini/antigravity-cli/quota.json")
         ]
 
-        // Prefer newest explicit quota file if present
+        // Only show Antigravity when an explicit quota snapshot exists (never fabricate a 100% estimate).
         var bestExplicit: AIPlan? = nil
         for url in explicitCandidates {
             guard let text = try? String(contentsOf: url, encoding: .utf8),
@@ -204,55 +203,7 @@ final class AIUsageService: ObservableObject {
                 bestExplicit = parsed
             }
         }
-        if let bestExplicit {
-            return bestExplicit
-        }
-
-        // Fallback: estimate Google AI Pro rolling 5h/7d activity if Antigravity is installed locally
-        let agDirs = [
-            home.appendingPathComponent(".gemini/antigravity", isDirectory: true),
-            home.appendingPathComponent(".gemini/antigravity-cli", isDirectory: true)
-        ]
-        guard agDirs.contains(where: { fm.fileExists(atPath: $0.path) }) else {
-            return nil
-        }
-
-        var timestamps: [Int64] = []
-        let cutoff = now - 7 * 86_400
-
-        for dir in agDirs {
-            // 1) history.jsonl lines with timestamps
-            let history = dir.appendingPathComponent("history.jsonl")
-            if let text = try? String(contentsOf: history, encoding: .utf8) {
-                for line in text.split(whereSeparator: \.isNewline).suffix(600) {
-                    if let data = String(line).data(using: .utf8),
-                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                       let ts = AIUsageParser.moment(obj["timestamp"] ?? obj["createdAt"] ?? obj["time"]),
-                       ts >= cutoff {
-                        timestamps.append(ts)
-                    }
-                }
-            }
-
-            // 2) brain/<conv-id> folder modification times
-            let brain = dir.appendingPathComponent("brain", isDirectory: true)
-            if let entries = try? fm.contentsOfDirectory(
-                at: brain,
-                includingPropertiesForKeys: [.contentModificationDateKey],
-                options: [.skipsHiddenFiles]
-            ) {
-                for entry in entries {
-                    if let dt = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
-                        let sec = Int64(dt.timeIntervalSince1970)
-                        if sec >= cutoff {
-                            timestamps.append(sec)
-                        }
-                    }
-                }
-            }
-        }
-
-        return AIUsageParser.estimateAntigravityFromActivity(timestamps: timestamps, now: now)
+        return bestExplicit
     }
 
     nonisolated private static func scanCodexSessions(in dir: URL) -> AIPlan? {
